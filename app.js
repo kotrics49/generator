@@ -142,6 +142,11 @@ function lastSeen(item, today) {
   return `${days} NAPJA`;
 }
 
+// Lobbyzene
+function isMusic(item) {
+  return (item.type?.value || "").toLowerCase() === "music";
+}
+
 // ---- Adatfeldolgozás ----------------------------------------------------
 function normalize(data) {
   const entries = data?.data?.entries || [];
@@ -152,14 +157,13 @@ function normalize(data) {
   }
 
   const itemGroups = [
-    "brItems", "tracks", "instruments", "cars",
-    "legoKits", "beans", "jamTracks"
+    "brItems", "instruments", "cars", "legoKits", "beans"
   ];
 
   function collectItems(entry) {
     const all = [];
     for (const group of itemGroups) {
-      all.push(...(entry[group] || []));
+      all.push(...(entry[group] || []).filter(i => !isMusic(i)));
     }
     return all;
   }
@@ -225,6 +229,9 @@ function normalize(data) {
 
     const bundle = entry.bundle;
     const allItems = collectItems(entry);
+
+    // Csak zenét tartalmazó csomag sem kell
+    if (!allItems.length && (entry.tracks?.length || entry.brItems?.length)) continue;
     const firstItem = allItems[0];
     const visuals = getVisuals(entry, true);
 
@@ -314,7 +321,10 @@ function normalizeNew(data) {
   const seen = new Set();
   const result = [];
 
-  for (const item of Object.values(groups).flatMap(g => g || [])) {
+  for (const item of Object.entries(groups)
+    .filter(([key]) => key !== "tracks")
+    .flatMap(([, g]) => g || [])
+    .filter(i => !isMusic(i))) {
     const image = itemImage(item);
     const name = item.name || item.title;
     if (!item.id || seen.has(item.id) || !image || !name) continue;
