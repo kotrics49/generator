@@ -4,7 +4,8 @@ const VBUCK_URL = "https://fortnite-api.com/images/vbuck.png";
 const $ = (id) => document.getElementById(id);
 
 // ---- Beállítások ---------------------------------------------------------
-const TILE = 240;           // egy kártya mérete a mentett képen
+const TILE = 300;           // egy kártya szélessége a mentett képen
+const RATIO = 1.4;          // magasság / szélesség: alul külön hely a névnek és az árnak
 const GAP = 4;              // rés a kártyák között
 const MIN_COLS = 8;         // legalább ennyi oszlop
 const MAX_PIXELS = 14e6;    // ennél nagyobb vásznat az iPhone nem bír el
@@ -566,10 +567,10 @@ function paginate(items, size) {
 }
 
 function gridFor(count) {
-  const cols = Math.min(count, Math.max(MIN_COLS, Math.ceil(Math.sqrt(count))));
+  const cols = Math.min(count, Math.max(MIN_COLS, Math.ceil(Math.sqrt(count * RATIO))));
   const rows = Math.ceil(count / cols);
-  const tile = Math.min(TILE, Math.floor(Math.sqrt(MAX_PIXELS / (cols * rows))) - GAP);
-  return { cols, rows, tile };
+  const tile = Math.min(TILE, Math.floor(Math.sqrt(MAX_PIXELS / (cols * rows * RATIO))) - GAP);
+  return { cols, rows, tile, height: Math.round(tile * RATIO) };
 }
 
 // ---- Rajzolás -----------------------------------------------------------
@@ -622,123 +623,113 @@ function wrapText(ctx, text, maxWidth) {
 
 const FONT_FAMILY = `"Montserrat","Arial Black",Arial,sans-serif`;
 
-// Ár a kártya jobb felső sarkában
-function drawPrice(ctx, price, x, y, w, u) {
-  const font = clamp(u * 0.16, 11, 26);
-  const icon = font * 1.1;
-  const text = String(price);
+// Ár ikonnal, a megadott vízszintes pont köré igazítva
+function drawPrice(ctx, price, cx, cy, t) {
+  const font = t * 0.085;
+  const icon = vbuckIcon ? font * 1.15 : 0;
+  const text = vbuckIcon ? String(price) : `${price} V`;
 
-  ctx.save();
-  ctx.font = `bold ${font}px ${FONT_FAMILY}`;
-  const pw = Math.min(w - 6, ctx.measureText(text).width + icon + font * 0.9);
-  const ph = font * 1.4;
-  const px = x + w - pw - 3;
+  ctx.font = `900 ${font}px ${FONT_FAMILY}`;
+  const gap = icon ? font * 0.25 : 0;
+  const x = cx - (icon + gap + ctx.measureText(text).width) / 2;
 
-  roundedRectPath(ctx, px, y + 3, pw, ph, ph / 2);
-  ctx.fillStyle = "rgba(0,0,0,0.75)";
-  ctx.fill();
-
-  const midY = y + 3 + ph / 2;
-  if (vbuckIcon) {
-    ctx.drawImage(vbuckIcon, px + font * 0.25, midY - icon / 2, icon, icon);
-  }
-
+  if (vbuckIcon) ctx.drawImage(vbuckIcon, x, cy - icon / 2, icon, icon);
   ctx.fillStyle = "#ffffff";
-  ctx.textAlign = "right";
+  ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(vbuckIcon ? text : `${text} V`, px + pw - font * 0.35, midY + 1);
-  ctx.restore();
+  ctx.fillText(text, x + icon + gap, cy);
 }
 
-// Név sötét sávban alul, hosszú név két sorban
-function drawName(ctx, item, x, y, t) {
-  const max = t * 0.94;
-  const text = item.name.toLocaleUpperCase("en-US");
-  let font = t * 0.115;
-  let lines = [text];
-  const setFont = () => (ctx.font = `900 ${font}px ${FONT_FAMILY}`);
-
-  setFont();
-  while (font > t * 0.085 && ctx.measureText(text).width > max) {
+// A teljes név: előbb kisebb betű, aztán több sor, levágás nélkül
+function fitName(ctx, text, maxW, maxH, t) {
+  let font = t * 0.1;
+  for (;;) {
+    ctx.font = `900 ${font}px ${FONT_FAMILY}`;
+    const lines = wrapText(ctx, text, maxW);
+    const fits =
+      lines.length * font * 1.1 <= maxH &&
+      lines.every(l => ctx.measureText(l).width <= maxW);
+    if (fits || font <= t * 0.04) return { font, lines };
     font -= 0.5;
-    setFont();
   }
-  if (ctx.measureText(text).width > max) {
-    lines = wrapText(ctx, text, max).slice(0, 2);
-  }
-
-  const small = t * 0.05;
-  const h = lines.length * font * 1.05 + (item.seen ? small * 1.2 : 0) + t * 0.05;
-  const top = y + t - h;
-
-  ctx.fillStyle = "rgba(0,0,0,0.45)";
-  ctx.fillRect(x, top, t, h);
-
-  ctx.fillStyle = "#ffffff";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "top";
-  lines.forEach((line, i) =>
-    ctx.fillText(line, x + t / 2, top + t * 0.025 + i * font * 1.05, max)
-  );
-
-  if (item.seen) {
-    ctx.font = `700 ${small}px ${FONT_FAMILY}`;
-    ctx.fillText(item.seen, x + t / 2, y + t - small * 1.3);
-  }
-  return h;
 }
 
-function drawTile(ctx, img, parts, item, x, y, t) {
-  const radius = t * 0.04;
+function drawTile(ctx, img, parts, item, x, y, t, h) {
   const rgb = item.isBundle ? [150, 150, 150] : fallbackRgb(item);
+  // Bundle: csak ár; a többinél név + ár
+  const infoH = item.isBundle ? t * 0.14 : h - t;
+  const artH = h - infoH;
 
   ctx.save();
-  roundedRectPath(ctx, x, y, t, t, radius);
+  roundedRectPath(ctx, x, y, t, h, t * 0.04);
   ctx.clip();
 
-  const grad = ctx.createRadialGradient(x + t / 2, y + t * 0.45, 0, x + t / 2, y + t * 0.45, t * 0.75);
+  const grad = ctx.createRadialGradient(x + t / 2, y + artH / 2, 0, x + t / 2, y + artH / 2, t * 0.8);
   grad.addColorStop(0, shade(rgb, 0.3));
   grad.addColorStop(1, shade(rgb, -0.3));
   ctx.fillStyle = grad;
-  ctx.fillRect(x, y, t, t);
+  ctx.fillRect(x, y, t, h);
 
+  // A kép csak a felső részbe kerül, semmi nem takarja
   const art = parts && parts.length ? parts : img ? [img] : [];
   const cols = Math.ceil(Math.sqrt(art.length));
   const rows = Math.ceil(art.length / cols || 1);
+  const cw = (t * 0.94) / cols;
+  const ch = (artH - t * 0.08) / rows;
 
   art.forEach((a, i) => {
-    const cw = (t * 0.96) / cols;
-    const ch = (t * 0.96) / rows;
     const k = Math.min(cw / a.width, ch / a.height);
     ctx.drawImage(
       a,
-      x + t * 0.02 + (i % cols) * cw + (cw - a.width * k) / 2,
-      y + t * 0.02 + Math.floor(i / cols) * ch + (ch - a.height * k) / 2,
+      x + t * 0.03 + (i % cols) * cw + (cw - a.width * k) / 2,
+      y + t * 0.03 + Math.floor(i / cols) * ch + (ch - a.height * k) / 2,
       a.width * k,
       a.height * k
     );
   });
 
-  // A bundle kártyákon nincs név, csak a képek
-  const bandH = item.isBundle ? 0 : drawName(ctx, item, x, y, t);
-
-  ctx.font = `700 ${t * 0.045}px ${FONT_FAMILY}`;
+  ctx.font = `700 ${t * 0.04}px ${FONT_FAMILY}`;
   ctx.fillStyle = "rgba(0,0,0,0.45)";
   ctx.textAlign = "left";
   ctx.textBaseline = "bottom";
-  ctx.fillText(X_HANDLE, x + t * 0.02, y + t - bandH - t * 0.01);
+  ctx.fillText(X_HANDLE, x + t * 0.03, y + artH - t * 0.01);
 
-  if (item.price != null) drawPrice(ctx, item.price, x, y, t, t);
+  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  ctx.fillRect(x, y + artH, t, infoH);
+
+  const priceY = y + h - t * 0.07;
+
+  if (!item.isBundle) {
+    const boxH = infoH - t * 0.14 - (item.seen ? t * 0.055 : 0);
+    const name = fitName(ctx, item.name.toLocaleUpperCase("en-US"), t * 0.92, boxH, t);
+    const lineH = name.font * 1.1;
+    const top = y + artH + (boxH - name.lines.length * lineH) / 2 + t * 0.01;
+
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    name.lines.forEach((line, i) => ctx.fillText(line, x + t / 2, top + i * lineH));
+
+    if (item.seen) {
+      ctx.font = `700 ${t * 0.047}px ${FONT_FAMILY}`;
+      ctx.fillStyle = "#d5d9e6";
+      ctx.textBaseline = "middle";
+      ctx.fillText(item.seen, x + t / 2, y + h - t * 0.16);
+    }
+  }
+
+  if (item.price != null) drawPrice(ctx, item.price, x + t / 2, priceY, t);
   ctx.restore();
 }
 
 async function drawPage(items) {
-  const { cols, rows, tile } = gridFor(items.length);
+  const { cols, rows, tile, height } = gridFor(items.length);
   const step = tile + GAP;
+  const rowStep = height + GAP;
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   canvas.width = cols * step + GAP;
-  canvas.height = rows * step + GAP;
+  canvas.height = rows * rowStep + GAP;
   ctx.fillStyle = "#000000";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -758,14 +749,14 @@ async function drawPage(items) {
       const urls = item.parts ? item.parts.map(p => p.image) : [item.image];
       const loaded = [];
       for (const url of urls) {
-        const small = await loadSmall(url, tile);
+        const small = await loadSmall(url, height);
         if (small) loaded.push(trimTransparent(small));
       }
 
       const row = Math.floor(i / cols);
       const inRow = Math.min(cols, items.length - row * cols);
       const x = GAP + (i % cols) * step + ((cols - inRow) * step) / 2;
-      drawTile(ctx, loaded[0], item.parts ? loaded : null, item, x, GAP + row * step, tile);
+      drawTile(ctx, loaded[0], item.parts ? loaded : null, item, x, GAP + row * rowStep, tile, height);
 
       loaded.forEach(c => (c.width = c.height = 0));
     }
