@@ -25,6 +25,7 @@ const SHOW_BUNDLE_CONTENTS = true;
 let cosmetics = [];
 let mode = "shop"; // "shop" vagy "leaks"
 let vbuckIcon = null;
+const selected = new Set(); // a Leakek fülön kijelölt tárgyak
 
 function setMessage(text, bad = false) {
   $("message").textContent = text;
@@ -352,10 +353,17 @@ function normalizeNew(data) {
   return result;
 }
 
+function updateSelection() {
+  $("selectedCount").textContent = `${selected.size} kijelölve`;
+}
+
 function renderList() {
   const root = $("items");
   root.classList.remove("empty");
   root.innerHTML = "";
+
+  $("selectBar").hidden = mode !== "leaks";
+  updateSelection();
 
   if (!cosmetics.length) {
     root.textContent = "Nincsenek megjeleníthető tárgyak.";
@@ -385,6 +393,32 @@ function renderList() {
       info.append(meta);
     }
     el.append(img, info);
+
+    // Leakeknél koppintással lehet kijelölni
+    if (mode === "leaks") {
+      el.classList.add("selectable");
+      el.setAttribute("role", "button");
+      el.tabIndex = 0;
+
+      const mark = () => {
+        el.classList.toggle("selected", selected.has(item.id));
+        el.setAttribute("aria-pressed", selected.has(item.id));
+      };
+      const toggle = () => {
+        if (!selected.delete(item.id)) selected.add(item.id);
+        mark();
+        updateSelection();
+      };
+
+      el.onclick = toggle;
+      el.onkeydown = e => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          toggle();
+        }
+      };
+      mark();
+    }
     root.append(el);
   });
 }
@@ -415,6 +449,7 @@ async function fetchCosmetics(newMode = "shop") {
       a.name.localeCompare(b.name)
     );
     mode = newMode;
+    selected.clear();
 
     $("totalCount").textContent = cosmetics.length;
     $("outfitCount").textContent =
@@ -432,7 +467,7 @@ async function fetchCosmetics(newMode = "shop") {
 
     setMessage(
       mode === "leaks"
-        ? `${cosmetics.length} új kozmetikum érkezett.`
+        ? `${cosmetics.length} új kozmetikum érkezett. Koppints azokra, amiket a képre szeretnél.`
         : `${cosmetics.length} tárgy érkezett az aktuális Item Shopból.`
     );
   } catch (err) {
@@ -567,7 +602,8 @@ function paginate(items, size) {
 }
 
 function gridFor(count) {
-  const cols = Math.min(count, Math.max(MIN_COLS, Math.ceil(Math.sqrt(count * RATIO))));
+  const square = Math.ceil(Math.sqrt(count * RATIO));
+  const cols = Math.min(count, count <= 24 ? square : Math.max(MIN_COLS, square));
   const rows = Math.ceil(count / cols);
   const tile = Math.min(TILE, Math.floor(Math.sqrt(MAX_PIXELS / (cols * rows * RATIO))) - GAP);
   return { cols, rows, tile, height: Math.round(tile * RATIO) };
@@ -775,6 +811,15 @@ async function generate() {
     return;
   }
 
+  const items = mode === "leaks"
+    ? cosmetics.filter(i => selected.has(i.id))
+    : cosmetics;
+
+  if (!items.length) {
+    setMessage("Előbb jelölj ki legalább egy tárgyat a listában!", true);
+    return;
+  }
+
   const preview = $("preview");
   const link = $("download");
 
@@ -788,8 +833,8 @@ async function generate() {
   try {
     vbuckIcon = vbuckIcon || await loadImage(VBUCK_URL);
 
-    const size = Number($("perPage").value) || cosmetics.length;
-    const pages = paginate(cosmetics, size);
+    const size = Number($("perPage").value) || items.length;
+    const pages = paginate(items, size);
     const day = new Date().toLocaleDateString("sv-SE");
     const files = [];
 
@@ -829,7 +874,7 @@ async function generate() {
       }
     };
 
-    setMessage(`Elkészült! ${cosmetics.length} tárgy, ${files.length} képen.`);
+    setMessage(`Elkészült! ${items.length} tárgy, ${files.length} képen.`);
   } catch (error) {
     setMessage(error.message, true);
   } finally {
@@ -842,6 +887,14 @@ async function generate() {
 $("fetchBtn").addEventListener("click", () => fetchCosmetics("shop"));
 $("leakBtn").addEventListener("click", () => fetchCosmetics("leaks"));
 $("generateBtn").addEventListener("click", generate);
+$("selectAll").addEventListener("click", () => {
+  cosmetics.forEach(i => selected.add(i.id));
+  renderList();
+});
+$("selectNone").addEventListener("click", () => {
+  selected.clear();
+  renderList();
+});
 
 // Megnyitáskor rögtön a friss shopot kéri le
 fetchCosmetics();
