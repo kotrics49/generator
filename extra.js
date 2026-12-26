@@ -14,10 +14,28 @@
 
   const TYPES = { outfit: "skin", pickaxe: "pickaxe", emote: "emote", backpack: "backpack", glider: "glider", wrap: "wrap" };
 
-  async function load() {
-    say("A shop lekérése…");
-    $("xGenerate").disabled = true;
-    try {
+  const unreleased = () => $("xNever").checked;
+  const title = () =>
+    unreleased() ? "Még nem volt a shopban" : $("xFresh").checked ? "Ma érkezett" : "Item Shop";
+
+  // Új kozmetikumok, amiknek még nincs shop-előzménye
+  async function loadUnreleased() {
+    const res = await fetch(`${NEW_URL}&responseFlags=4`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`API-hiba: ${res.status}`);
+    const json = await res.json();
+
+    const raw = new Map((json.data?.items?.br || []).map(i => [i.id, i]));
+    all = normalizeNew(json).filter(i => !raw.get(i.id)?.shopHistory?.length);
+    for (const item of all) {
+      item.type = TYPES[(raw.get(item.id)?.type?.value || "").toLowerCase()] || "other";
+      item.fresh = false;
+    }
+    all.sort((a, b) =>
+      a.rank - b.rank || Number(b.isSkin) - Number(a.isSkin) || a.name.localeCompare(b.name)
+    );
+  }
+
+  async function loadShop() {
       const res = await fetch(API_URL, { cache: "no-store" });
       if (!res.ok) throw new Error(`API-hiba: ${res.status}`);
       const json = await res.json();
@@ -38,13 +56,26 @@
       for (const b of all.filter(i => i.isBundle)) {
         b.fresh = all.some(i => !i.isBundle && i.groupId === b.groupId && i.fresh);
       }
+  }
 
-      picked.clear();
+  async function load() {
+    say("Lekérés…");
+    $("xGenerate").disabled = true;
+    $("xNever").disabled = true;
+    $("xFresh").disabled = unreleased();
+    if (unreleased()) $("xFresh").checked = false;
+    all = [];
+    picked.clear();
+    render();
+    try {
+      await (unreleased() ? loadUnreleased() : loadShop());
       render();
       $("xGenerate").disabled = false;
       say(`${all.length} tárgy betöltve.`);
     } catch (err) {
       say(err.message, true);
+    } finally {
+      $("xNever").disabled = false;
     }
   }
 
@@ -158,8 +189,8 @@
       ctx.fillStyle = "#ffffff";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.font = `900 76px ${FONT_FAMILY}`;
-      ctx.fillText($("xFresh").checked ? "MA ÉRKEZETT" : "ITEM SHOP", width / 2, 110);
+      ctx.font = `900 ${unreleased() ? 54 : 76}px ${FONT_FAMILY}`;
+      ctx.fillText(title().toUpperCase(), width / 2, 110);
       ctx.font = `700 36px ${FONT_FAMILY}`;
       ctx.fillText(new Date().toLocaleDateString("hu-HU", { year: "numeric", month: "long", day: "numeric" }).toUpperCase(), width / 2, 185);
     }
@@ -243,7 +274,7 @@
   function postText() {
     const items = chosen();
     const date = new Date().toLocaleDateString("hu-HU");
-    const head = `${$("xFresh").checked ? "Ma érkezett a Fortnite shopba" : "Fortnite Item Shop"} – ${date}`;
+    const head = `Fortnite: ${title()} – ${date}`;
     const tags = "#fortnite #fortniteitemshop #itemshop #fortnitehungary";
     const lines = [];
     let length = head.length + tags.length + 40;
@@ -277,6 +308,7 @@
   $("xSearch").addEventListener("input", render);
   $("xType").addEventListener("change", render);
   $("xFresh").addEventListener("change", render);
+  $("xNever").addEventListener("change", load);
   $("xAll").addEventListener("click", () => { filtered().forEach(i => picked.add(i.id)); render(); });
   $("xNone").addEventListener("click", () => { picked.clear(); render(); });
   $("xReload").addEventListener("click", load);
