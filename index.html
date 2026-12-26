@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;900&display=swap">
   <link rel="stylesheet" href="style.css?v=10">
   <link rel="stylesheet" href="extra.css?v=1">
+  <link rel="stylesheet" href="datamine.css?v=1">
 </head>
 <body>
   <main class="app">
@@ -30,6 +31,7 @@
       <button id="fetchBtn" class="primary">↻ Item Shop</button>
       <button id="leakBtn" class="primary">★ Leakek</button>
       <button id="extraBtn" class="primary">✦ Extra</button>
+      <button id="dataBtn" class="primary">📊 Datamine</button>
       <button id="generateBtn" class="secondary" disabled>▧ TikTok-képek generálása</button>
       <div class="settings">
         <label for="perPage">Tárgy egy képen</label>
@@ -109,9 +111,36 @@
       <div id="xPreview" class="preview-wrap"></div>
     </section>
 
+    <section id="datamine" class="panel" hidden>
+      <div class="section-heading"><h2>📊 Datamine</h2><span id="dBuild" class="muted small"></span></div>
+      <div class="x-controls">
+        <input type="search" id="dSearch" placeholder="Keresés az összes tárgyban…">
+        <select id="dType"><option value="">Minden típus</option></select>
+        <select id="dView">
+          <option value="new">Legújabbak elöl</option>
+          <option value="none">Nincs shop-adat</option>
+          <option value="old">Legrégebben látott</option>
+          <option value="often">Legtöbbször a shopban</option>
+        </select>
+        <button id="dNone" type="button">Törlés</button>
+        <button id="dReload" type="button">↻ Frissítés</button>
+        <span id="dCount"></span>
+      </div>
+      <div id="dItems" class="items"></div>
+      <div class="x-controls"><button id="dGenerate" type="button">▧ Kép a kijelöltekből</button></div>
+      <p id="dMessage" class="message"></p>
+      <button id="dSave" type="button" class="download" hidden>Képek mentése</button>
+      <div id="dPreview" class="preview-wrap"></div>
+      <details><summary>Változásnapló</summary><pre id="dLog"></pre></details>
+      <details><summary>Játékon belüli hírek</summary><div id="dNews"></div></details>
+      <details><summary>Térkép</summary><img id="dMap" alt="Fortnite térkép" loading="lazy"></details>
+      <p class="muted small">Forrás: <a href="https://github.com/Fortnite-Datamining/Fortnite-Datamining">Fortnite-Datamining</a>. A shop-előzmény csak a követés kezdete óta teljes.</p>
+    </section>
+
     <footer>Nem hivatalos közösségi eszköz. Nem áll kapcsolatban az Epic Games-szel.</footer>
   </main>
   <script src="app.js?v=11"></script>
   <script src="extra.js?v=2"></script>
+  <script src="datamine.js?v=1"></script>
 </body>
 </html>
