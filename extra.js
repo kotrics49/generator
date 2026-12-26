@@ -177,6 +177,7 @@
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, width, height);
+    paintBackground(ctx, width, height);
 
     try {
       await Promise.all([
@@ -187,12 +188,15 @@
 
     if (tiktok) {
       ctx.fillStyle = "#ffffff";
+      ctx.shadowColor = "rgba(0,0,0,0.8)";
+      ctx.shadowBlur = 12;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.font = `900 ${unreleased() ? 54 : 76}px ${FONT_FAMILY}`;
       ctx.fillText(title().toUpperCase(), width / 2, 110);
       ctx.font = `700 36px ${FONT_FAMILY}`;
       ctx.fillText(new Date().toLocaleDateString("hu-HU", { year: "numeric", month: "long", day: "numeric" }).toUpperCase(), width / 2, 185);
+      ctx.shadowBlur = 0;
     }
 
     for (let i = 0; i < items.length; i++) {

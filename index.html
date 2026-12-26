@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#10121b">
   <title>Fortnite Leak Generator</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;900&display=swap">
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
   <link rel="stylesheet" href="extra.css?v=1">
   <link rel="stylesheet" href="datamine.css?v=1">
 </head>
@@ -32,6 +32,12 @@
       <button id="leakBtn" class="primary">★ Leakek</button>
       <button id="extraBtn" class="primary">✦ Extra</button>
       <button id="dataBtn" class="primary">📊 Datamine</button>
+      <div class="bg-row">
+        <label>🖼 Saját háttér <input type="file" id="bgFile" accept="image/*"></label>
+        <label>Kártyák fedése <input type="range" id="bgAlpha" min="0" max="100" value="55"></label>
+        <button id="bgClear" type="button" hidden>Háttér törlése</button>
+        <span id="bgInfo">Nincs saját háttér.</span>
+      </div>
       <button id="generateBtn" class="secondary" disabled>▧ TikTok-képek generálása</button>
       <div class="settings">
         <label for="perPage">Tárgy egy képen</label>
@@ -139,8 +145,9 @@
 
     <footer>Nem hivatalos közösségi eszköz. Nem áll kapcsolatban az Epic Games-szel.</footer>
   </main>
-  <script src="app.js?v=11"></script>
-  <script src="extra.js?v=2"></script>
-  <script src="datamine.js?v=1"></script>
+  <script src="app.js?v=12"></script>
+  <script src="bg.js?v=1"></script>
+  <script src="extra.js?v=3"></script>
+  <script src="datamine.js?v=2"></script>
 </body>
 </html>

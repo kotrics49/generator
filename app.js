@@ -704,7 +704,9 @@ function drawTile(ctx, img, parts, item, x, y, t, h) {
   grad.addColorStop(0, shade(rgb, 0.3));
   grad.addColorStop(1, shade(rgb, -0.3));
   ctx.fillStyle = grad;
+  ctx.globalAlpha = cardAlpha();
   ctx.fillRect(x, y, t, h);
+  ctx.globalAlpha = 1;
 
   // A kép csak a felső részbe kerül, semmi nem takarja
   const art = parts && parts.length ? parts : img ? [img] : [];
@@ -768,6 +770,7 @@ async function drawPage(items) {
   canvas.height = rows * rowStep + GAP;
   ctx.fillStyle = "#000000";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  paintBackground(ctx, canvas.width, canvas.height);
 
   try {
     await Promise.all([
