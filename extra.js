@@ -139,23 +139,21 @@
     count();
   }
 
-  // Régóta nem látott tárgy: arany keret és jelölés
+  // Régóta nem látott tárgy: vékony keret és kis csillag a sarokban
   function highlight(ctx, item, x, y, t, h) {
     if (days(item) < RARE_DAYS) return;
     ctx.save();
-    roundedRectPath(ctx, x + 4, y + 4, t - 8, h - 8, t * 0.035);
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = "#ffd23f";
+    roundedRectPath(ctx, x + 1.5, y + 1.5, t - 3, h - 3, t * 0.04);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(255,214,90,0.6)";
     ctx.stroke();
-    ctx.font = `900 ${t * 0.065}px ${FONT_FAMILY}`;
-    const label = "★ RITKA";
-    const w = ctx.measureText(label).width + t * 0.06;
-    ctx.fillStyle = "#ffd23f";
-    ctx.fillRect(x + 8, y + 8, w, t * 0.11);
-    ctx.fillStyle = "#171200";
+    ctx.font = `900 ${t * 0.075}px ${FONT_FAMILY}`;
+    ctx.fillStyle = "rgba(255,214,90,0.9)";
+    ctx.shadowColor = "rgba(0,0,0,0.5)";
+    ctx.shadowBlur = 4;
     ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(label, x + 8 + t * 0.03, y + 8 + t * 0.058);
+    ctx.textBaseline = "top";
+    ctx.fillText("★", x + t * 0.04, y + t * 0.04);
     ctx.restore();
   }
 
