@@ -724,8 +724,8 @@ function drawTile(ctx, img, parts, item, x, y, t, h) {
     );
   });
 
-  ctx.font = `700 ${t * 0.04}px ${FONT_FAMILY}`;
-  ctx.fillStyle = "rgba(0,0,0,0.45)";
+  ctx.font = `700 ${t * 0.065}px ${FONT_FAMILY}`;
+  ctx.fillStyle = "rgba(255,255,255,0.38)";
   ctx.textAlign = "left";
   ctx.textBaseline = "bottom";
   ctx.fillText(X_HANDLE, x + t * 0.03, y + artH - t * 0.01);
