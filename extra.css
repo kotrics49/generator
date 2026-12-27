@@ -8,3 +8,4 @@ body.extra-on .stats,body.extra-on .list-panel,body.extra-on .preview-panel,body
 #xItems{max-height:55vh;overflow:auto;margin-bottom:12px}#xItems .item{color:inherit;text-align:left;font:inherit}
 #xText{width:100%;height:220px;margin-top:10px}#xText[hidden]{display:none}
 #xSave{width:100%;margin:12px 0}#xSave[hidden]{display:none}
+#xPerBox[hidden]{display:none}

@@ -223,7 +223,7 @@
     if (!items.length) return say("Nincs mit a képre tenni.", true);
 
     const tiktok = $("xFormat").value === "tiktok";
-    const pages = paginate(items, tiktok ? 16 : 64);
+    const pages = paginate(items, tiktok ? 16 : Number($("xPer").value) || items.length);
     const preview = $("xPreview");
     $("xGenerate").disabled = true;
     $("xSave").hidden = true;
@@ -298,11 +298,27 @@
     $("extra").hidden = !on;
   };
 
-  $("extraBtn").addEventListener("click", () => {
+  // Az Item Shop fül ugyanazt tudja, mint az Extra; a formátumot fülenként megjegyzi
+  const format = { shop: "grid", extra: "tiktok" };
+  let tab = "shop";
+
+  function open(name) {
+    tab = name;
+    $("xHeading").textContent = name === "shop" ? "↻ Item Shop" : "✦ Extra";
+    $("xFormat").value = format[name];
+    togglePer();
     show(true);
-    if (!all.length) load();
+    if (!all.length && !$("xNever").disabled) load();
+  }
+
+  const togglePer = () => ($("xPerBox").hidden = $("xFormat").value !== "grid");
+
+  $("xFormat").addEventListener("change", () => {
+    format[tab] = $("xFormat").value;
+    togglePer();
   });
-  $("fetchBtn").addEventListener("click", () => show(false));
+  $("extraBtn").addEventListener("click", () => open("extra"));
+  $("fetchBtn").addEventListener("click", () => open("shop"));
   $("leakBtn").addEventListener("click", () => show(false));
   $("xSearch").addEventListener("input", render);
   $("xType").addEventListener("change", render);
@@ -313,4 +329,6 @@
   $("xReload").addEventListener("click", load);
   $("xGenerate").addEventListener("click", generateExtra);
   $("xPost").addEventListener("click", () => all.length && postText());
+
+  open("shop");
 })();

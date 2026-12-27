@@ -7,7 +7,7 @@
   <title>Fortnite Leak Generator</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;900&display=swap">
   <link rel="stylesheet" href="style.css?v=12">
-  <link rel="stylesheet" href="extra.css?v=1">
+  <link rel="stylesheet" href="extra.css?v=2">
   <link rel="stylesheet" href="datamine.css?v=1">
 </head>
 <body>
@@ -87,7 +87,7 @@
     </section>
 
     <section id="extra" class="panel" hidden>
-      <div class="section-heading"><h2>✦ Extra</h2></div>
+      <div class="section-heading"><h2 id="xHeading">✦ Extra</h2></div>
       <div class="x-controls">
         <input type="search" id="xSearch" placeholder="Keresés névre…">
         <select id="xType">
@@ -114,6 +114,14 @@
           <option value="tiktok">TikTok 9:16</option>
           <option value="grid">Rács</option>
         </select>
+        <label id="xPerBox">Tárgy egy képen
+          <select id="xPer">
+            <option value="24">24</option>
+            <option value="48">48</option>
+            <option value="64" selected>64</option>
+            <option value="0">Mind egy képen</option>
+          </select>
+        </label>
         <button id="xGenerate" type="button" disabled>▧ Képek generálása</button>
         <button id="xPost" type="button">📋 Poszt szövege</button>
       </div>
@@ -153,7 +161,7 @@
   </main>
   <script src="app.js?v=13"></script>
   <script src="bg.js?v=2"></script>
-  <script src="extra.js?v=5"></script>
+  <script src="extra.js?v=6"></script>
   <script src="datamine.js?v=3"></script>
 </body>
 </html>
