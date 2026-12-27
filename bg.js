@@ -31,3 +31,26 @@ $("bgClear").addEventListener("click", () => {
   $("bgClear").hidden = true;
   $("bgInfo").textContent = "Nincs saját háttér.";
 });
+
+// Skinek nézete: teljes alak, vagy közeli (portré), mint a listában
+function skinView(item) {
+  if ($("skinView").value !== "close" || !item.portrait) return item;
+  return { ...item, image: item.portrait, fallback: item.image, cover: true, parts: null };
+}
+
+// Egy kártya képeinek betöltése; ha nincs közeli kép, marad a teljes alakos
+async function loadArt(item, size) {
+  const urls = item.parts ? item.parts.map(p => p.image) : [item.image];
+  const loaded = [];
+  for (const url of urls) {
+    const small = await loadSmall(url, size);
+    // a közeli képet nem vágjuk körbe, hogy ne csússzon el a fej
+    if (small) loaded.push(item.cover ? small : trimTransparent(small));
+  }
+  if (!loaded.length && item.cover) {
+    item.cover = false;
+    const small = await loadSmall(item.fallback, size);
+    if (small) loaded.push(trimTransparent(small));
+  }
+  return loaded;
+}

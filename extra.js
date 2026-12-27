@@ -158,6 +158,7 @@
   }
 
   async function page(items, tiktok) {
+    items = items.map(skinView);
     let cols, rows, t, h, width, height, top;
     if (tiktok) {
       cols = 4; rows = 4; t = 260; h = Math.round(t * RATIO);
@@ -199,11 +200,7 @@
 
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      const loaded = [];
-      for (const url of item.parts ? item.parts.map(p => p.image) : [item.image]) {
-        const small = await loadSmall(url, h);
-        if (small) loaded.push(trimTransparent(small));
-      }
+      const loaded = await loadArt(item, h);
       const row = Math.floor(i / cols);
       const inRow = Math.min(cols, items.length - row * cols);
       const gridW = cols * (t + GAP) - GAP;

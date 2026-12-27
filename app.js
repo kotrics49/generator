@@ -215,6 +215,8 @@ function normalize(data) {
       // Több tárgyas ajánlatnál az ár csak az elsőn jelenik meg
       price: own && own.firstId === item.id ? own.entry.finalPrice : null,
       thumb: item.images?.smallIcon || item.images?.small || item.images?.icon || "",
+      portrait: (item.type?.value || "").toLowerCase() === "outfit"
+        ? item.images?.icon || item.images?.smallIcon || "" : "",
       offerImage: visuals.offerImage,
       bgImage: visuals.bgImage,
       bgColors: visuals.bgColors,
@@ -339,6 +341,8 @@ function normalizeNew(data) {
       price: null,
       image,
       thumb: item.images?.smallIcon || item.images?.small || "",
+      portrait: (item.type?.value || "").toLowerCase() === "outfit"
+        ? item.images?.icon || item.images?.smallIcon || "" : "",
       offerImage: "",
       bgImage: "",
       bgColors: [],
@@ -715,6 +719,13 @@ function drawTile(ctx, img, parts, item, x, y, t, h) {
   const cw = (t * 0.94) / cols;
   const ch = (artH - t * 0.08) / rows;
 
+  if (item.cover && img) {
+    // Közeli nézet: a kép kitölti a kártya felső részét
+    const size = Math.max(t, artH);
+    ctx.drawImage(img, x + (t - size) / 2, y, size, size * (img.height / img.width));
+    art.length = 0;
+  }
+
   art.forEach((a, i) => {
     const k = Math.min(cw / a.width, ch / a.height);
     ctx.drawImage(
@@ -761,6 +772,7 @@ function drawTile(ctx, img, parts, item, x, y, t, h) {
 }
 
 async function drawPage(items) {
+  items = items.map(skinView);
   const { cols, rows, tile, height } = gridFor(items.length);
   const step = tile + GAP;
   const rowStep = height + GAP;
@@ -785,12 +797,7 @@ async function drawPage(items) {
     while (next < items.length) {
       const i = next++;
       const item = items[i];
-      const urls = item.parts ? item.parts.map(p => p.image) : [item.image];
-      const loaded = [];
-      for (const url of urls) {
-        const small = await loadSmall(url, height);
-        if (small) loaded.push(trimTransparent(small));
-      }
+      const loaded = await loadArt(item, height);
 
       const row = Math.floor(i / cols);
       const inRow = Math.min(cols, items.length - row * cols);

@@ -27,6 +27,7 @@
       name: v.name,
       type: v.type || "",
       image: v.image,
+      portrait: v.type === "Outfit" ? v.image.replace(/featured\.png$/, "icon.png") : "",
       added: v.first_seen || "",
       times: history.length,
       lastDate: last?.date || "",
