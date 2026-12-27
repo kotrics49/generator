@@ -161,7 +161,7 @@
     items = items.map(skinView);
     let cols, rows, t, h, width, height, top;
     if (tiktok) {
-      cols = 4; rows = 4; t = 260; h = Math.round(t * RATIO);
+      cols = 4; rows = 4; t = 260; h = Math.round(t * cardRatio());
       width = 1080; height = 1920; top = 250;
     } else {
       ({ cols, rows, tile: t, height: h } = gridFor(items.length));

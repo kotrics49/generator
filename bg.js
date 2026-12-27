@@ -42,6 +42,7 @@ function skinView(item) {
 async function loadArt(item, size) {
   const urls = item.parts ? item.parts.map(p => p.image) : [item.image];
   const loaded = [];
+  item.bgCanvas = isSquare() && item.seriesImage ? await seriesArt(item.seriesImage) : null;
   for (const url of urls) {
     const small = await loadSmall(url, size);
     // a közeli képet nem vágjuk körbe, hogy ne csússzon el a fej
@@ -53,4 +54,85 @@ async function loadArt(item, size) {
     if (small) loaded.push(trimTransparent(small));
   }
   return loaded;
+}
+
+// ---- "Négyzetes" kártyastílus: a név a képre kerül, ár nélkül ------------
+const isSquare = () => $("cardStyle").value === "square";
+const cardRatio = () => (isSquare() ? 1 : RATIO);
+
+// A sorozatok (Icon, Gaming Legends stb.) mintás háttere, egyszer töltjük le
+const seriesCache = new Map();
+function seriesArt(url) {
+  if (!seriesCache.has(url)) seriesCache.set(url, loadSmall(url, TILE));
+  return seriesCache.get(url);
+}
+
+function drawSquare(ctx, img, parts, item, x, y, t) {
+  const rgb = item.isBundle ? [160, 160, 160] : fallbackRgb(item);
+
+  ctx.save();
+  roundedRectPath(ctx, x, y, t, t, t * 0.03);
+  ctx.clip();
+
+  const grad = ctx.createRadialGradient(x + t / 2, y + t * 0.45, 0, x + t / 2, y + t * 0.45, t * 0.75);
+  grad.addColorStop(0, shade(rgb, 0.45));
+  grad.addColorStop(1, shade(rgb, -0.15));
+  ctx.globalAlpha = cardAlpha();
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, t, t);
+  if (item.bgCanvas) ctx.drawImage(item.bgCanvas, x, y, t, t);
+  ctx.globalAlpha = 1;
+
+  const art = parts && parts.length ? parts : img ? [img] : [];
+  const cols = Math.ceil(Math.sqrt(art.length));
+  const rows = Math.ceil(art.length / cols || 1);
+  const cw = t / cols;
+  const ch = (t * 0.98) / rows;
+
+  art.forEach((a, i) => {
+    const k = Math.min(cw / a.width, ch / a.height);
+    ctx.drawImage(
+      a,
+      x + (i % cols) * cw + (cw - a.width * k) / 2,
+      y + t * 0.02 + Math.floor(i / cols) * ch + (ch - a.height * k),
+      a.width * k,
+      a.height * k
+    );
+  });
+
+  let bandH = 0;
+  if (!item.isBundle) {
+    const name = fitName(ctx, item.name.toLocaleUpperCase("en-US"), t * 0.95, t * 0.22, t);
+    const lineH = name.font * 1.05;
+    const small = t * 0.05;
+    bandH = name.lines.length * lineH + (item.seen ? small * 1.2 : 0) + t * 0.035;
+    const top = y + t - bandH;
+
+    ctx.fillStyle = "rgba(0,0,0,0.42)";
+    ctx.fillRect(x, top, t, bandH);
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.font = `900 ${name.font}px ${FONT_FAMILY}`;
+    name.lines.forEach((line, i) => ctx.fillText(line, x + t / 2, top + t * 0.02 + i * lineH));
+    if (item.seen) {
+      ctx.font = `700 ${small}px ${FONT_FAMILY}`;
+      ctx.fillText(item.seen, x + t / 2, y + t - small * 1.25);
+    }
+  }
+
+  ctx.font = `700 ${t * 0.065}px ${FONT_FAMILY}`;
+  ctx.fillStyle = "rgba(255,255,255,0.38)";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "bottom";
+  ctx.fillText(X_HANDLE, x + t * 0.03, y + t - bandH - t * 0.01);
+  ctx.restore();
+
+  // vékony, világosabb szegély
+  ctx.save();
+  roundedRectPath(ctx, x + 1.5, y + 1.5, t - 3, t - 3, t * 0.028);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = shade(rgb, 0.4);
+  ctx.stroke();
+  ctx.restore();
 }

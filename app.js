@@ -215,6 +215,7 @@ function normalize(data) {
       // Több tárgyas ajánlatnál az ár csak az elsőn jelenik meg
       price: own && own.firstId === item.id ? own.entry.finalPrice : null,
       thumb: item.images?.smallIcon || item.images?.small || item.images?.icon || "",
+      seriesImage: item.series?.image || "",
       portrait: (item.type?.value || "").toLowerCase() === "outfit"
         ? item.images?.icon || item.images?.smallIcon || "" : "",
       offerImage: visuals.offerImage,
@@ -341,6 +342,7 @@ function normalizeNew(data) {
       price: null,
       image,
       thumb: item.images?.smallIcon || item.images?.small || "",
+      seriesImage: item.series?.image || "",
       portrait: (item.type?.value || "").toLowerCase() === "outfit"
         ? item.images?.icon || item.images?.smallIcon || "" : "",
       offerImage: "",
@@ -606,11 +608,11 @@ function paginate(items, size) {
 }
 
 function gridFor(count) {
-  const square = Math.ceil(Math.sqrt(count * RATIO));
+  const square = Math.ceil(Math.sqrt(count * cardRatio()));
   const cols = Math.min(count, count <= 24 ? square : Math.max(MIN_COLS, square));
   const rows = Math.ceil(count / cols);
-  const tile = Math.min(TILE, Math.floor(Math.sqrt(MAX_PIXELS / (cols * rows * RATIO))) - GAP);
-  return { cols, rows, tile, height: Math.round(tile * RATIO) };
+  const tile = Math.min(TILE, Math.floor(Math.sqrt(MAX_PIXELS / (cols * rows * cardRatio()))) - GAP);
+  return { cols, rows, tile, height: Math.round(tile * cardRatio()) };
 }
 
 // ---- Rajzolás -----------------------------------------------------------
@@ -695,6 +697,8 @@ function fitName(ctx, text, maxW, maxH, t) {
 }
 
 function drawTile(ctx, img, parts, item, x, y, t, h) {
+  if (isSquare()) return drawSquare(ctx, img, parts, item, x, y, t);
+
   const rgb = item.isBundle ? [150, 150, 150] : fallbackRgb(item);
   // Bundle: csak ár; a többinél név + ár
   const infoH = item.isBundle ? t * 0.14 : h - t;
