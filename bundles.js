@@ -1,6 +1,7 @@
 // 🎁 Csomagok fül: egy shop-kollekció poszterként (pl. Street Fighter, Lord of the Rings)
 (() => {
-  const W = 1536, H = 2048;
+  const OUT_W = 1080, OUT_H = 1350;
+  const W = 1536, H = 1920; // a rajzolás mérete, 1080×1350-re kicsinyítve
   const COND = `"Barlow Condensed", ${FONT_FAMILY}`;
   const NAME = `"Poppins", ${FONT_FAMILY}`;
   let sections = new Map();
@@ -152,10 +153,14 @@
     return img && trim ? trimTransparent(img) : img;
   }
 
-  async function card(ctx, o, x, y, w, h, rgb) {
+  async function card(ctx, o, x, y, w, h, rgb, showDate) {
     const big = w > 600;
-    const priceSize = big ? 56 : Math.round(w * 0.096);
-    const nameSize = big ? 54 : Math.round(w * 0.084);
+    const small = isSmall({ w, h });
+    const priceSize = big ? 56 : small ? 28 : Math.max(30, Math.min(48, Math.round(w * 0.1)));
+    const nameSize = big ? 54 : small ? 25 : Math.max(27, Math.min(44, Math.round(w * 0.09)));
+    const dated = showDate && !!o.until;
+    const stacked = w < 310 && dated; // keskeny kártya
+    const dateH = stacked ? 30 : 0;
 
     // név: ha kis kicsinyítéssel elfér egy sorban, egy sor marad
     let size = nameSize, lines = [o.name];
@@ -171,10 +176,10 @@
         size--;
       }
     }
-    const textH = Math.round(lines.length * size * 1.08 + priceSize + 30);
+    const textH = Math.round(lines.length * size * 1.08 + priceSize + 30 + dateH);
     const artH = h - textH;
 
-    let cover = o.cover;
+    let cover = o.cover && w <= h * 1.15; // széles kártyán a teljes kép látszik
     let img = await art(o.image, Math.round(Math.max(w, h)), !cover);
     if (!img) {
       cover = false;
@@ -218,10 +223,11 @@
     }
     ctx.restore();
 
-    const tagSize = big ? 28 : 19;
+    const tagSize = big ? 28 : small ? 17 : 19;
+    const tag = !small || o.isBundle;
     const tagH = Math.round(tagSize * 1.85);
     ctx.font = `700 ${tagSize}px ${NAME}`;
-    const tagW = ctx.measureText(o.tag).width + tagH;
+    const tagW = tag ? ctx.measureText(o.tag).width + tagH : 0;
 
     if (img) {
       if (cover) {
@@ -234,7 +240,7 @@
           return { w: img.width * k, h: img.height * k };
         };
         let p = place(12);
-        if ((w - p.w) / 2 < tagW + 24) p = place(tagH + 24);
+        if (tag && (w - p.w) / 2 < tagW + 24) p = place(tagH + 24);
         ctx.drawImage(img, x + (w - p.w) / 2, y + artH - p.h, p.w, p.h);
       }
       img.width = img.height = 0;
@@ -250,12 +256,14 @@
 
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    box(ctx, x + 18, y + 22, tagW, tagH, tagH / 2, "rgba(0,0,0,0.62)");
+    if (tag) {
+      box(ctx, x + 18, y + 22, tagW, tagH, tagH / 2, "rgba(0,0,0,0.62)");
+      ctx.fillStyle = "#ffffff";
+      line(ctx, o.tag, x + 18 + tagH / 2, y + 23 + tagH / 2, tagSize, w - 36 - tagH, 700);
+    }
     ctx.fillStyle = "#ffffff";
-    ctx.font = `700 ${tagSize}px ${NAME}`;
-    ctx.fillText(o.tag, x + 18 + tagH / 2, y + 23 + tagH / 2);
 
-    const priceY = y + h - priceSize / 2 - 16;
+    const priceY = y + h - priceSize / 2 - 16 - dateH;
     font();
     lines.forEach((l, i) =>
       ctx.fillText(l, x + 22, priceY - priceSize / 2 - 6 - (lines.length - i - 0.5) * size * 1.08)
@@ -268,12 +276,13 @@
     const priceX = x + 22 + icon + (icon ? 8 : 0);
     ctx.fillText(price, priceX, priceY);
 
-    if (o.until) {
+    if (dated) {
       const r = big ? 14 : 9;
-      const room = x + w - 24 - priceX - ctx.measureText(price).width - r * 3;
+      const dateY = stacked ? y + h - 26 : priceY + 6;
+      const room = stacked ? w - 44 - r * 3 : x + w - 24 - priceX - ctx.measureText(price).width - r * 3;
       ctx.textAlign = "right";
-      line(ctx, o.until, x + w - 18, priceY + 6, big ? 36 : 24, room, 800, COND, "italic");
-      clock(ctx, x + w - 18 - ctx.measureText(o.until).width - r - 7, priceY + 6, r);
+      line(ctx, o.until, x + w - 18, dateY, big ? 36 : 25, room, 800, COND, "italic");
+      clock(ctx, x + w - 18 - ctx.measureText(o.until).width - r - 7, dateY, r);
     }
     ctx.restore();
 
@@ -283,7 +292,7 @@
     ctx.stroke();
 
     if (o.isNew) {
-      const bw = big ? 150 : 108, bh = big ? 58 : 42;
+      const bw = big ? 150 : small ? 84 : 108, bh = big ? 58 : small ? 34 : 42;
       const gold = ctx.createLinearGradient(0, y - 10, 0, y - 10 + bh);
       gold.addColorStop(0, "#fff0a8");
       gold.addColorStop(1, "#e8a91c");
@@ -291,32 +300,50 @@
       ctx.fillStyle = "#1a1200";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      line(ctx, "ÚJ", x + w - bw / 2 - 1, y - 11 + bh / 2, big ? 46 : 33, bw, 800, COND, "italic");
+      line(ctx, "ÚJ", x + w - bw / 2 - 1, y - 11 + bh / 2, big ? 46 : small ? 27 : 33, bw, 800, COND, "italic");
     }
   }
 
-  // Az elhelyezés: 1 nagy, 2 közepes a jobb oldalon, alatta négyes sorok
-  function slots(count) {
-    const list = [{ x: 612, y: 160, w: 874, h: 660 }];
-    if (count === 2) list.push({ x: 612, y: 850, w: 874, h: 364 });
-    if (count >= 3) list.push({ x: 612, y: 850, w: 423, h: 364 }, { x: 1063, y: 850, w: 423, h: 364 });
-    const rest = count - list.length;
-    for (let i = 0; i < rest; i++) {
-      const row = Math.floor(i / 4);
-      const inRow = Math.min(4, rest - row * 4);
-      const x = 50 + (i % 4) * 366 + ((4 - inRow) * 366) / 2;
-      list.push({ x, y: 1244 + row * 402, w: 338, h: 374 });
+  const isSmall = s => s.w < 250 || (s.h < 330 && s.w < 420);
+
+  // Elhelyezés: a kártyák mindig kitöltik a 4:5 arányú képet
+  function layout(count) {
+    const X = 612, FULL = 874, TOP = 150, END = 1896, GAP = 22;
+    const at = (x, y, w, h) => ({ x, y, w, h });
+    const pair = (y, h) => [at(X, y, 426, h), at(X + 448, y, 426, h)];
+    if (count <= 1) return { cards: [at(X, TOP, FULL, END - TOP)], heroEnd: 1880 };
+    if (count === 2) return { cards: [at(X, TOP, FULL, 862), at(X, 1034, FULL, 862)], heroEnd: 1880 };
+    if (count === 3) return { cards: [at(X, TOP, FULL, 962), ...pair(1134, 762)], heroEnd: 1880 };
+
+    const rest = count - 3;
+    const rows = rest <= 5 ? 1 : rest <= 12 ? 2 : rest <= 18 ? 3 : 4;
+    const cards = rows === 1
+      ? [at(X, TOP, FULL, 730), ...pair(902, 488)]
+      : rows === 2
+        ? [at(X, TOP, FULL, 580), ...pair(752, 360)]
+        : [at(X, TOP, FULL, 450), ...pair(622, 280)];
+    const top = rows === 1 ? 1412 : rows === 2 ? 1134 : 924;
+    const gap = rows > 2 ? 16 : GAP;
+    const h = (END - top - (rows - 1) * gap) / rows;
+    let left = rest;
+    for (let row = 0; row < rows; row++) {
+      const inRow = Math.ceil(left / (rows - row));
+      left -= inRow;
+      const w = (1436 - (inRow - 1) * gap) / inRow;
+      for (let i = 0; i < inRow; i++) cards.push(at(50 + i * (w + gap), top + row * (h + gap), w, h));
     }
-    return list.slice(0, count);
+    return { cards, heroEnd: top - GAP - 8 };
   }
 
   async function poster(offers, rgb, heroImg) {
-    const places = slots(offers.length);
-    const height = Math.max(1240, ...places.map(s => s.y + s.h + 30));
+    const { cards, heroEnd } = layout(offers.length);
+    const height = H;
     const canvas = document.createElement("canvas");
-    canvas.width = W;
-    canvas.height = height;
+    canvas.width = OUT_W;
+    canvas.height = OUT_H;
     const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    ctx.scale(OUT_W / W, OUT_H / H);
     const light = shade(rgb, 0.8);
 
     const bg = ctx.createRadialGradient(W * 0.2, 700, 0, W * 0.4, 900, Math.max(1500, height * 0.75));
@@ -395,20 +422,28 @@
     ctx.textAlign = "right";
     line(ctx, today.split("-").join(".") + ".", 540, 464, 30, 200, 700);
 
+    // zsúfolt képen a közös lejárati dátum egyszer, fent szerepel
+    const shared = cards.some(isSmall) && offers.every(o => o.until === offers[0].until) && offers[0].until;
+    if (shared) {
+      ctx.fillStyle = light;
+      ctx.textAlign = "right";
+      line(ctx, `Elérhető ${shared.toLowerCase()}`, 540, 506, 30, 480, 700);
+    }
+
     if (heroImg) {
       ctx.save();
       ctx.fillStyle = "rgba(0,0,0,0.28)";
       ctx.beginPath();
-      ctx.ellipse(318, 1196, 210, 26, 0, 0, Math.PI * 2);
+      ctx.ellipse(318, heroEnd - 12, 210, 26, 0, 0, Math.PI * 2);
       ctx.fill();
-      const k = Math.min(560 / heroImg.width, 700 / heroImg.height);
-      ctx.drawImage(heroImg, 298 - (heroImg.width * k) / 2, 1208 - heroImg.height * k, heroImg.width * k, heroImg.height * k);
+      const k = Math.min(540 / heroImg.width, (heroEnd - (shared ? 530 : 495)) / heroImg.height);
+      ctx.drawImage(heroImg, 298 - (heroImg.width * k) / 2, heroEnd - heroImg.height * k, heroImg.width * k, heroImg.height * k);
       ctx.restore();
     }
 
     for (let i = 0; i < offers.length; i++) {
-      const s = places[i];
-      await card(ctx, offers[i], s.x, s.y, s.w, s.h, rgb);
+      const s = cards[i];
+      await card(ctx, offers[i], s.x, s.y, s.w, s.h, rgb, !shared);
     }
 
     const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
@@ -437,16 +472,23 @@
       vbuckIcon = vbuckIcon || await loadImage(VBUCK_URL);
       const rgb = rgbOf($("bColor").value);
       const hero = await art($("bHero").value, 900, true);
-      say("Kép készítése…");
-      const blob = await poster(offers, rgb, hero);
-      const files = [new File([blob], `csomagok-${today}.png`, { type: "image/png" })];
-      const img = document.createElement("img");
-      img.src = URL.createObjectURL(blob);
-      img.alt = "Poszter";
-      preview.append(img);
+      const per = Number($("bPer").value) || 27;
+      const pages = Math.ceil(offers.length / per);
+      const size = Math.ceil(offers.length / pages);
+      const files = [];
+
+      for (let i = 0; i < pages; i++) {
+        say(`Kép készítése: ${i + 1}/${pages}…`);
+        const blob = await poster(offers.slice(i * size, (i + 1) * size), rgb, hero);
+        files.push(new File([blob], `csomagok-${today}-${i + 1}.png`, { type: "image/png" }));
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(blob);
+        img.alt = `${i + 1}. kép`;
+        preview.append(img);
+      }
 
       $("bSave").hidden = false;
-      $("bSave").textContent = "Kép mentése";
+      $("bSave").textContent = files.length > 1 ? `Képek mentése (${files.length} db)` : "Kép mentése";
       $("bSave").onclick = async () => {
         if (navigator.canShare?.({ files })) {
           try {
@@ -464,7 +506,7 @@
           setTimeout(() => URL.revokeObjectURL(a.href), 3000);
         }
       };
-      say(`Elkészült! ${offers.length} ajánlat egy képen.`);
+      say(`Elkészült! ${offers.length} ajánlat, ${files.length} kép (1080×1350).`);
     } catch (err) {
       say(err.message, true);
     } finally {
