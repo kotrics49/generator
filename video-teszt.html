@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Videó teszt</title>
+<style>
+body{background:#0b0f1a;color:#fff;font-family:system-ui,sans-serif;padding:16px;max-width:520px;margin:auto}
+input,button{width:100%;box-sizing:border-box;font-size:16px;padding:12px;margin:6px 0;border-radius:10px;border:1px solid #334}
+input{background:#101522;color:#fff}button{background:#2f7df6;color:#fff}
+video{width:100%;border-radius:10px}a{color:#8fc0ff}pre{white-space:pre-wrap;word-break:break-word;color:#ffb4b4}
+</style>
+</head>
+<body>
+<h2>Videó teszt</h2>
+<p>A kulcsot csak ez az oldal használja, nem menti el sehova.</p>
+<input id="key" type="password" placeholder="api-fortnite.com kulcs" autocomplete="off">
+<button id="go">Teszt</button>
+<div id="out"></div>
+<script>
+const out = document.getElementById("out");
+const add = (tag, text) => { const e = document.createElement(tag); if (text) e.textContent = text; out.append(e); return e; };
+
+document.getElementById("go").onclick = async () => {
+  out.innerHTML = "";
+  const key = document.getElementById("key").value.trim();
+  if (!key) return add("p", "Írd be a kulcsot.");
+  add("p", "Lekérés…");
+  try {
+    const res = await fetch("https://prod.api-fortnite.com/api/v2/cosmetics/media?page=1&pageSize=5", { headers: { "x-api-key": key } });
+    const text = await res.text();
+    add("p", "Válaszkód: " + res.status);
+    if (!res.ok) return add("pre", text.slice(0, 800));
+    const list = JSON.parse(text).data || [];
+    add("p", "Tárgyak a válaszban: " + list.length);
+    let checked = false;
+    for (const item of list) {
+      const video = [...(item.videos || []), ...(item.variants || []).flatMap(v => v.videos || [])][0];
+      const src = video?.sources?.[0];
+      if (!src?.url) continue;
+      add("h3", item.name);
+      add("p", `${src.mimeType || "?"} · ${((src.bytes || 0) / 1e6).toFixed(1)} MB`);
+      const player = add("video");
+      player.controls = true;
+      player.playsInline = true;
+      player.src = src.url;
+      const link = add("a", "Videó megnyitása");
+      link.href = src.url;
+      link.target = "_blank";
+      if (!checked) {
+        checked = true;
+        const line = add("p", "Letölthetőség vizsgálata…");
+        fetch(src.url, { headers: { Range: "bytes=0-1" } })
+          .then(r => line.textContent = r.ok ? "✅ A videót az oldal le tudja tölteni." : "❌ Videó válaszkód: " + r.status)
+          .catch(() => line.textContent = "❌ A videó szervere nem engedi, hogy az oldal letöltse (CORS).");
+      }
+    }
+    if (!checked) add("p", "A válaszban nem volt videó.");
+  } catch (err) {
+    add("pre", "Nem sikerült a lekérés: " + err.message + "\n(Lehet, hogy az API nem engedi a böngészőből hívást.)");
+  }
+};
+</script>
+</body>
+</html>
