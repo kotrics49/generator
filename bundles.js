@@ -106,10 +106,27 @@
     hero.add(new Option("Nincs figura", ""));
     const color = offers.find(o => o.colors?.color1)?.colors;
     const hex = color?.color3 || color?.color1;
-    $("bColor").value = hex ? `#${hex.slice(0, 6)}` : "#1f7fd0";
+    $("bColor").value = hex ? enrich(`#${hex.slice(0, 6)}`) : "#1f7fd0";
   }
 
   const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+
+  // a shop színét telítettebbé és egyenletes fényerejűvé teszi
+  function enrich(hex) {
+    const [r, g, b] = rgbOf(hex).map(v => v / 255);
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    let l = (max + min) / 2;
+    let sat = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+    let hue = 0;
+    if (d) hue = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    if (sat > 0.08) sat = Math.max(sat, 0.68);
+    l = Math.min(0.5, Math.max(0.4, l));
+    const c = (1 - Math.abs(2 * l - 1)) * sat;
+    const x = c * (1 - Math.abs((hue % 2) - 1));
+    const m = l - c / 2;
+    const base = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(hue) % 6];
+    return "#" + base.map(v => Math.round((v + m) * 255).toString(16).padStart(2, "0")).join("");
+  }
 
   function box(ctx, x, y, w, h, r, fill) {
     roundedRectPath(ctx, x, y, w, h, r);
@@ -153,297 +170,334 @@
     return img && trim ? trimTransparent(img) : img;
   }
 
-  async function card(ctx, o, x, y, w, h, rgb, showDate) {
-    const big = w > 600;
-    const small = isSmall({ w, h });
-    const priceSize = big ? 56 : small ? 28 : Math.max(30, Math.min(48, Math.round(w * 0.1)));
-    const nameSize = big ? 54 : small ? 25 : Math.max(27, Math.min(44, Math.round(w * 0.09)));
-    const dated = showDate && !!o.until;
-    const stacked = w < 310 && dated; // keskeny kártya
-    const dateH = stacked ? 30 : 0;
+  // ---- kártya ----
+  const mix = (a, b, t) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(",")})`;
+  const tone = (rgb, t) => (t >= 0 ? mix(rgb, [255, 255, 255], t) : mix(rgb, [4, 4, 10], -t));
 
-    // név: ha kis kicsinyítéssel elfér egy sorban, egy sor marad
-    let size = nameSize, lines = [o.name];
+  // fémes keret a kollekció színéből
+  function metal(ctx, rgb, x, y, w, h) {
+    const g = ctx.createLinearGradient(x, y, x + w, y + h);
+    g.addColorStop(0, tone(rgb, 0.85));
+    g.addColorStop(0.3, tone(rgb, 0.3));
+    g.addColorStop(0.5, tone(rgb, 0.75));
+    g.addColorStop(0.75, tone(rgb, 0.1));
+    g.addColorStop(1, tone(rgb, 0.65));
+    return g;
+  }
+
+  // egy sorba próbálja, különben legfeljebb két sor
+  function fitText(ctx, text, maxW, base) {
+    let size = base;
     const font = () => (ctx.font = `800 ${size}px ${NAME}`);
     font();
-    while (ctx.measureText(o.name).width > w - 44 && size > nameSize * 0.8) { size--; font(); }
-    if (ctx.measureText(o.name).width > w - 44) {
-      size = nameSize;
-      for (;;) {
-        font();
-        lines = wrapText(ctx, o.name, w - 44);
-        if ((lines.length <= 2 && lines.every(l => ctx.measureText(l).width <= w - 44)) || size <= 14) break;
-        size--;
-      }
+    while (ctx.measureText(text).width > maxW && size > base * 0.82) { size--; font(); }
+    if (ctx.measureText(text).width <= maxW) return { size, lines: [text] };
+    size = base;
+    for (;;) {
+      font();
+      const lines = wrapText(ctx, text, maxW);
+      if ((lines.length <= 2 && lines.every(l => ctx.measureText(l).width <= maxW)) || size <= 14) return { size, lines };
+      size--;
     }
-    const textH = Math.round(lines.length * size * 1.08 + priceSize + 30 + dateH);
+  }
+
+  // Méretosztályok: az azonos sorban lévő kártyák betűmérete mindig egyforma
+  const STYLE = {
+    l: { name: 54, price: 56, tag: 25, date: 34, pad: 30 },
+    m: { name: 36, price: 40, tag: 19, date: 26, pad: 22 },
+    s: { name: 27, price: 31, tag: 16, date: 22, pad: 16 }
+  };
+
+  async function card(ctx, o, x, y, w, h, rgb, kind, showDate) {
+    const st = STYLE[kind];
+    const inner = w - st.pad * 2;
+    const R = kind === "s" ? 26 : 34;
+    const dated = showDate && !!o.until;
+    const stacked = dated && w < 330;
+
+    const name = fitText(ctx, o.name, inner, st.name);
+    const nameH = name.lines.length * name.size * 1.1;
+    const tagH = st.tag * 1.5;
+    const textH = st.pad * 0.8 + st.price + 6 + nameH + tagH + (stacked ? st.date + 4 : 0);
     const artH = h - textH;
 
-    let cover = o.cover && w <= h * 1.15; // széles kártyán a teljes kép látszik
-    let img = await art(o.image, Math.round(Math.max(w, h)), !cover);
-    if (!img) {
-      cover = false;
-      img = await art(o.fallback, Math.round(Math.max(w, h)), true);
-    }
+    const wide = w > h * 1.5;
+    const portrait = o.cover && !wide;
+    const maxSide = Math.min(1024, Math.round(Math.max(w, h)));
+    let img = await art(o.cover && wide && o.hero ? o.hero.image : o.image, maxSide, !portrait);
+    let isPortrait = portrait && !!img;
+    if (!img) img = await art(o.fallback, maxSide, true);
 
-    // izzó keret
+    // vetett árnyék
     ctx.save();
-    ctx.shadowColor = shade(rgb, 0.45);
-    ctx.shadowBlur = 26;
-    box(ctx, x, y, w, h, 40, shade(rgb, -0.3));
+    ctx.shadowColor = "rgba(0,0,0,0.55)";
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 8;
+    box(ctx, x, y, w, h, R, tone(rgb, -0.6));
     ctx.restore();
 
     ctx.save();
-    roundedRectPath(ctx, x, y, w, h, 40);
+    roundedRectPath(ctx, x, y, w, h, R);
     ctx.clip();
 
-    const grad = ctx.createLinearGradient(x, y, x, y + h);
-    grad.addColorStop(0, shade(rgb, -0.3));
-    grad.addColorStop(0.55, shade(rgb, 0.08));
-    grad.addColorStop(1, shade(rgb, -0.4));
     ctx.globalAlpha = cardAlpha();
-    ctx.fillStyle = grad;
+    const base = ctx.createLinearGradient(x, y, x, y + h);
+    base.addColorStop(0, tone(rgb, -0.45));
+    base.addColorStop(0.6, tone(rgb, -0.12));
+    base.addColorStop(1, tone(rgb, -0.6));
+    ctx.fillStyle = base;
     ctx.fillRect(x, y, w, h);
     ctx.globalAlpha = 1;
 
-    // fénysugarak a bal alsó sarokból
-    ctx.save();
-    ctx.translate(x - w * 0.05, y + h);
-    const reach = Math.hypot(w, h) * 1.1;
-    const beam = ctx.createLinearGradient(0, 0, reach * 0.55, -reach * 0.75);
-    beam.addColorStop(0, "rgba(255,255,255,0.34)");
-    beam.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = beam;
-    for (const [a, wide] of [[-1.42, 0.07], [-1.2, 0.1], [-0.92, 0.06], [-0.7, 0.09]]) {
+    // fény a tárgy mögött és halvány sugarak
+    const cx = x + w / 2, cy = y + artH * 0.55;
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, artH) * 0.62);
+    glow.addColorStop(0, `rgba(${rgb.map(v => Math.round(v + (255 - v) * 0.55)).join(",")},0.5)`);
+    glow.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(x, y, w, h);
+    const reach = w + h;
+    const ray = ctx.createRadialGradient(cx, cy, 0, cx, cy, reach * 0.55);
+    ray.addColorStop(0, "rgba(255,255,255,0.09)");
+    ray.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = ray;
+    for (let i = 0; i < 14; i++) {
+      const a = (i * Math.PI) / 7;
       ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(Math.cos(a) * reach, Math.sin(a) * reach);
-      ctx.lineTo(Math.cos(a + wide) * reach, Math.sin(a + wide) * reach);
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(a) * reach, cy + Math.sin(a) * reach);
+      ctx.lineTo(cx + Math.cos(a + 0.16) * reach, cy + Math.sin(a + 0.16) * reach);
       ctx.fill();
     }
-    ctx.restore();
-
-    const tagSize = big ? 28 : small ? 17 : 19;
-    const tag = !small || o.isBundle;
-    const tagH = Math.round(tagSize * 1.85);
-    ctx.font = `700 ${tagSize}px ${NAME}`;
-    const tagW = tag ? ctx.measureText(o.tag).width + tagH : 0;
 
     if (img) {
-      if (cover) {
-        // portré: az egész kártyát kitölti, a fej felül marad, a szöveg csak a mellkasra kerül
-        const k = Math.max(w / img.width, (h - 20) / img.height);
-        ctx.drawImage(img, x + (w - img.width * k) / 2, y + 20, img.width * k, img.height * k);
+      if (isPortrait) {
+        // portré: a teljes szélességet kitölti, az arc a szöveg fölött marad
+        const side = Math.max(w, Math.min(h, artH / 0.7));
+        ctx.drawImage(img, x + (w - side) / 2, y, side, side);
       } else {
-        const place = top => {
-          const k = Math.min((w - 16) / img.width, (artH - top) / img.height);
-          return { w: img.width * k, h: img.height * k };
-        };
-        let p = place(12);
-        if (tag && (w - p.w) / 2 < tagW + 24) p = place(tagH + 24);
-        ctx.drawImage(img, x + (w - p.w) / 2, y + artH - p.h, p.w, p.h);
+        // csomagnál a lábak a név mögé csúszhatnak, így nagyobb lehet a kép
+        const top = o.isNew ? 36 : kind === "l" ? 28 : 18;
+        const bottom = artH + (o.isBundle ? tagH + nameH * 0.45 : tagH * 0.5);
+        const k = Math.min((w - 20) / img.width, (bottom - top) / img.height);
+        const iw = img.width * k, ih = img.height * k;
+        ctx.drawImage(img, x + (w - iw) / 2, y + top + (bottom - top - ih) / 2, iw, ih);
       }
       img.width = img.height = 0;
     }
 
-    // sötét sáv a szöveg alatt
-    const dark = ctx.createLinearGradient(0, y + h - textH - 70, 0, y + h);
-    dark.addColorStop(0, "rgba(0,0,0,0)");
-    dark.addColorStop(0.55, "rgba(0,0,0,0.62)");
-    dark.addColorStop(1, "rgba(0,0,0,0.88)");
+    // sötét átmenet a szöveg alatt
+    const fadeTop = y + artH - 46;
+    const dark = ctx.createLinearGradient(0, fadeTop, 0, y + h);
+    dark.addColorStop(0, "rgba(3,3,8,0)");
+    dark.addColorStop(0.45, "rgba(3,3,8,0.72)");
+    dark.addColorStop(1, "rgba(3,3,8,0.94)");
     ctx.fillStyle = dark;
-    ctx.fillRect(x, y + h - textH - 70, w, textH + 70);
+    ctx.fillRect(x, fadeTop, w, y + h - fadeTop);
 
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    if (tag) {
-      box(ctx, x + 18, y + 22, tagW, tagH, tagH / 2, "rgba(0,0,0,0.62)");
-      ctx.fillStyle = "#ffffff";
-      line(ctx, o.tag, x + 18 + tagH / 2, y + 23 + tagH / 2, tagSize, w - 36 - tagH, 700);
-    }
+    const left = x + st.pad;
+    const priceY = y + h - st.pad * 0.8 - st.price / 2 - (stacked ? st.date + 4 : 0);
+    const nameTop = priceY - st.price / 2 - 6 - nameH;
+
+    ctx.fillStyle = tone(rgb, 0.62);
+    line(ctx, o.tag, left, nameTop - tagH / 2, st.tag, inner, 700);
+
     ctx.fillStyle = "#ffffff";
+    ctx.font = `800 ${name.size}px ${NAME}`;
+    name.lines.forEach((l, i) => ctx.fillText(l, left, nameTop + (i + 0.5) * name.size * 1.1));
 
-    const priceY = y + h - priceSize / 2 - 16 - dateH;
-    font();
-    lines.forEach((l, i) =>
-      ctx.fillText(l, x + 22, priceY - priceSize / 2 - 6 - (lines.length - i - 0.5) * size * 1.08)
-    );
-
-    const icon = vbuckIcon ? priceSize : 0;
-    if (vbuckIcon) ctx.drawImage(vbuckIcon, x + 22, priceY - icon / 2, icon, icon);
-    ctx.font = `800 ${priceSize}px ${NAME}`;
+    const icon = vbuckIcon ? st.price : 0;
+    if (vbuckIcon) ctx.drawImage(vbuckIcon, left, priceY - icon / 2, icon, icon);
+    ctx.font = `800 ${st.price}px ${NAME}`;
     const price = Number(o.price).toLocaleString("de-DE");
-    const priceX = x + 22 + icon + (icon ? 8 : 0);
+    const priceX = left + icon + (icon ? 8 : 0);
     ctx.fillText(price, priceX, priceY);
 
     if (dated) {
-      const r = big ? 14 : 9;
-      const dateY = stacked ? y + h - 26 : priceY + 6;
-      const room = stacked ? w - 44 - r * 3 : x + w - 24 - priceX - ctx.measureText(price).width - r * 3;
+      const r = st.date * 0.36;
+      const dateY = stacked ? y + h - st.pad * 0.8 - st.date / 2 + 2 : priceY + 4;
+      const room = stacked ? inner - r * 3 : x + w - st.pad - priceX - ctx.measureText(price).width - r * 3 - 8;
       ctx.textAlign = "right";
-      line(ctx, o.until, x + w - 18, dateY, big ? 36 : 25, room, 800, COND, "italic");
-      clock(ctx, x + w - 18 - ctx.measureText(o.until).width - r - 7, dateY, r);
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      line(ctx, o.until, x + w - st.pad, dateY, st.date, room, 800, COND, "italic");
+      clock(ctx, x + w - st.pad - ctx.measureText(o.until).width - r - 7, dateY, r);
     }
     ctx.restore();
 
-    roundedRectPath(ctx, x, y, w, h, 40);
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = shade(rgb, 0.6);
+    // dupla keret
+    roundedRectPath(ctx, x, y, w, h, R);
+    ctx.lineWidth = kind === "l" ? 5 : 4;
+    ctx.strokeStyle = metal(ctx, rgb, x, y, w, h);
+    ctx.stroke();
+    roundedRectPath(ctx, x + 7, y + 7, w - 14, h - 14, R - 6);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(255,255,255,0.18)";
     ctx.stroke();
 
     if (o.isNew) {
-      const bw = big ? 150 : small ? 84 : 108, bh = big ? 58 : small ? 34 : 42;
-      const gold = ctx.createLinearGradient(0, y - 10, 0, y - 10 + bh);
-      gold.addColorStop(0, "#fff0a8");
-      gold.addColorStop(1, "#e8a91c");
-      slant(ctx, x + w - bw - 8, y - 12, bw, bh, 14, gold);
+      const bw = kind === "l" ? 140 : kind === "m" ? 106 : 82;
+      const bh = kind === "l" ? 54 : kind === "m" ? 42 : 34;
+      const gold = ctx.createLinearGradient(0, y - 12, 0, y - 12 + bh);
+      gold.addColorStop(0, "#fff3b8");
+      gold.addColorStop(1, "#dc9e17");
+      slant(ctx, x + w - bw - 18, y - 12, bw, bh, 12, gold);
       ctx.fillStyle = "#1a1200";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      line(ctx, "ÚJ", x + w - bw / 2 - 1, y - 11 + bh / 2, big ? 46 : small ? 27 : 33, bw, 800, COND, "italic");
+      line(ctx, "ÚJ", x + w - bw / 2 - 12, y - 11 + bh / 2, bh * 0.78, bw, 800, COND, "italic");
     }
   }
 
-  const isSmall = s => s.w < 250 || (s.h < 330 && s.w < 420);
-
-  // Elhelyezés: a kártyák mindig kitöltik a 4:5 arányú képet
+  // ---- elhelyezés: a kártyák mindig kitöltik a 4:5 arányú képet ----
   function layout(count) {
-    const X = 612, FULL = 874, TOP = 150, END = 1896, GAP = 22;
-    const at = (x, y, w, h) => ({ x, y, w, h });
-    const pair = (y, h) => [at(X, y, 426, h), at(X + 448, y, 426, h)];
-    if (count <= 1) return { cards: [at(X, TOP, FULL, END - TOP)], heroEnd: 1880 };
-    if (count === 2) return { cards: [at(X, TOP, FULL, 862), at(X, 1034, FULL, 862)], heroEnd: 1880 };
-    if (count === 3) return { cards: [at(X, TOP, FULL, 962), ...pair(1134, 762)], heroEnd: 1880 };
+    const X = 612, FULL = 874, TOP = 150, END = 1896, GAP = 20;
+    const at = (x, y, w, h, kind) => ({ x, y, w, h, kind });
+    const pair = (y, h) => [at(X, y, 427, h, "m"), at(X + 447, y, 427, h, "m")];
+    if (count <= 1) return { cards: [at(X, TOP, FULL, END - TOP, "l")], heroEnd: 1880 };
+    if (count === 2) return { cards: [at(X, TOP, FULL, 863, "l"), at(X, 1033, FULL, 863, "l")], heroEnd: 1880 };
+    if (count === 3) return { cards: [at(X, TOP, FULL, 962, "l"), ...pair(1132, 764)], heroEnd: 1880 };
 
     const rest = count - 3;
     const rows = rest <= 5 ? 1 : rest <= 12 ? 2 : rest <= 18 ? 3 : 4;
-    const cards = rows === 1
-      ? [at(X, TOP, FULL, 730), ...pair(902, 488)]
-      : rows === 2
-        ? [at(X, TOP, FULL, 580), ...pair(752, 360)]
-        : [at(X, TOP, FULL, 450), ...pair(622, 280)];
-    const top = rows === 1 ? 1412 : rows === 2 ? 1134 : 924;
-    const gap = rows > 2 ? 16 : GAP;
-    const h = (END - top - (rows - 1) * gap) / rows;
-    let left = rest;
-    for (let row = 0; row < rows; row++) {
-      const inRow = Math.ceil(left / (rows - row));
-      left -= inRow;
-      const w = (1436 - (inRow - 1) * gap) / inRow;
-      for (let i = 0; i < inRow; i++) cards.push(at(50 + i * (w + gap), top + row * (h + gap), w, h));
+    const [bigH, midH] = rows === 1 ? [720, 490] : rows === 2 ? [590, 390] : [520, 340];
+    const midY = TOP + bigH + GAP;
+    const cards = [at(X, TOP, FULL, bigH, "l"), ...pair(midY, midH)];
+    const top = midY + midH + GAP;
+    const h = (END - top - (rows - 1) * GAP) / rows;
+    const cols = Math.ceil(rest / rows);
+    // egyforma szélesség; a rövidebb utolsó sor középre kerül
+    const w = (1436 - (cols - 1) * GAP) / cols;
+    const kind = cols <= 3 ? "m" : "s";
+    for (let i = 0; i < rest; i++) {
+      const row = Math.floor(i / cols);
+      const inRow = Math.min(cols, rest - row * cols);
+      const startX = 50 + ((cols - inRow) * (w + GAP)) / 2;
+      cards.push(at(startX + (i % cols) * (w + GAP), top + row * (h + GAP), w, h, kind));
     }
-    return { cards, heroEnd: top - GAP - 8 };
+    return { cards, heroEnd: top - GAP - 4 };
   }
 
+  // ---- poszter ----
   async function poster(offers, rgb, heroImg) {
     const { cards, heroEnd } = layout(offers.length);
-    const height = H;
     const canvas = document.createElement("canvas");
     canvas.width = OUT_W;
     canvas.height = OUT_H;
     const ctx = canvas.getContext("2d");
     ctx.imageSmoothingQuality = "high";
     ctx.scale(OUT_W / W, OUT_H / H);
-    const light = shade(rgb, 0.8);
+    const light = tone(rgb, 0.7);
+    const rgba = (t, a) => `rgba(${rgb.map(v => Math.round(v + (255 - v) * t)).join(",")},${a})`;
 
-    const bg = ctx.createRadialGradient(W * 0.2, 700, 0, W * 0.4, 900, Math.max(1500, height * 0.75));
-    bg.addColorStop(0, shade(rgb, 0));
-    bg.addColorStop(1, shade(rgb, -0.62));
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, tone(rgb, -0.45));
+    bg.addColorStop(0.5, tone(rgb, -0.68));
+    bg.addColorStop(1, tone(rgb, -0.85));
     ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, height);
-    // finom átlós mintázat
-    ctx.strokeStyle = "rgba(255,255,255,0.035)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let d = -height; d < W; d += 22) {
-      ctx.moveTo(d, 0);
-      ctx.lineTo(d + height, height);
-      ctx.moveTo(d + height, 0);
-      ctx.lineTo(d, height);
+    ctx.fillRect(0, 0, W, H);
+    // reflektorfény a figura mögött
+    const spot = ctx.createRadialGradient(298, heroEnd - 330, 0, 298, heroEnd - 330, 640);
+    spot.addColorStop(0, rgba(0.25, 0.75));
+    spot.addColorStop(1, rgba(0.25, 0));
+    ctx.fillStyle = spot;
+    ctx.fillRect(0, 0, W, H);
+    // lágy fényfoltok (mindig ugyanott)
+    for (let i = 0; i < 46; i++) {
+      const px = (i * 397) % W, py = (i * 883) % H, r = 4 + ((i * 37) % 26);
+      const dot = ctx.createRadialGradient(px, py, 0, px, py, r);
+      dot.addColorStop(0, rgba(0.7, 0.22));
+      dot.addColorStop(1, rgba(0.7, 0));
+      ctx.fillStyle = dot;
+      ctx.fillRect(px - r, py - r, r * 2, r * 2);
     }
-    ctx.stroke();
-    paintBackground(ctx, W, height);
+    paintBackground(ctx, W, H);
 
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    ctx.fillStyle = light;
-    line(ctx, "FORTNITE • SHOP", 50, 84, 92, 600, 800, COND);
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.6)";
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 5;
+    ctx.fillStyle = "#ffffff";
+    line(ctx, "FORTNITE • SHOP", 50, 84, 90, 540, 800, COND);
+    ctx.restore();
+    const rule = ctx.createLinearGradient(50, 0, 560, 0);
+    rule.addColorStop(0, light);
+    rule.addColorStop(1, rgba(0.6, 0));
+    ctx.fillStyle = rule;
+    ctx.fillRect(50, 134, 510, 4);
 
     const code = $("bCode").value.trim();
     if (code) {
-      ctx.save();
-      ctx.shadowColor = shade(rgb, 0.45);
-      ctx.shadowBlur = 24;
-      box(ctx, 698, 44, 786, 76, 38, "#0c0d16");
-      ctx.restore();
-      roundedRectPath(ctx, 698, 44, 786, 76, 38);
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = shade(rgb, 0.6);
+      box(ctx, 698, 46, 786, 74, 37, "rgba(6,7,14,0.92)");
+      roundedRectPath(ctx, 698, 46, 786, 74, 37);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = metal(ctx, rgb, 698, 46, 786, 74);
       ctx.stroke();
-      ctx.textAlign = "left";
-      let size = 42, main, tag;
-      do {
-        ctx.font = `800 ${size}px ${NAME}`;
-        main = ctx.measureText(`CÓDIGO: ${code} 💘 `.replace("CÓDIGO", "KÓD")).width;
-        ctx.font = `700 ${Math.round(size * 0.75)}px ${NAME}`;
-        tag = ctx.measureText("#EpicPartner").width;
-      } while (main + tag > 730 && --size > 16);
-      const start = 1091 - (main + tag) / 2;
       ctx.fillStyle = "#ffffff";
-      ctx.font = `800 ${size}px ${NAME}`;
-      ctx.fillText(`KÓD: ${code} 💘 `, start, 84);
-      ctx.fillStyle = light;
-      ctx.font = `700 ${Math.round(size * 0.75)}px ${NAME}`;
-      ctx.fillText("#EpicPartner", start + main, 85);
+      ctx.textAlign = "center";
+      line(ctx, `KÓD: ${code} 💘  #EpicPartner`, 1091, 85, 40, 730, 800);
     }
 
-    // döntött címdoboz
-    const titleFill = ctx.createLinearGradient(40, 0, 560, 0);
-    titleFill.addColorStop(0, shade(rgb, 0.4));
-    titleFill.addColorStop(1, shade(rgb, -0.15));
-    slant(ctx, 40, 140, 462, 280, 40, titleFill);
-    slant(ctx, 522, 140, 6, 280, 40, shade(rgb, 0.65));
+    // döntött címdoboz fémes kerettel
+    const boxTop = 162, boxH = 218;
+    ctx.beginPath();
+    ctx.moveTo(78, boxTop);
+    ctx.lineTo(562, boxTop);
+    ctx.lineTo(530, boxTop + boxH);
+    ctx.lineTo(46, boxTop + boxH);
+    ctx.closePath();
+    const titleFill = ctx.createLinearGradient(46, boxTop, 562, boxTop + boxH);
+    titleFill.addColorStop(0, tone(rgb, 0.12));
+    titleFill.addColorStop(1, tone(rgb, -0.45));
+    ctx.fillStyle = titleFill;
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = metal(ctx, rgb, 46, boxTop, 516, boxH);
+    ctx.stroke();
 
     const title = ($("bTitle").value.trim() || $("bSection").value).toLocaleUpperCase("en-US");
-    let size = 128, lines;
+    let size = 118, lines;
     for (;;) {
       ctx.font = `italic 800 ${size}px ${COND}`;
-      lines = wrapText(ctx, title, 420);
-      if ((lines.length * size <= 256 && lines.every(l => ctx.measureText(l).width <= 420)) || size <= 24) break;
+      lines = wrapText(ctx, title, 440);
+      if ((lines.length <= 2 && lines.length * size <= 200 && lines.every(l => ctx.measureText(l).width <= 440)) || size <= 24) break;
       size -= 2;
     }
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.55)";
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 4;
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
-    lines.forEach((l, i) => ctx.fillText(l, 292, 282 + (i - (lines.length - 1) / 2) * size));
+    lines.forEach((l, i) => ctx.fillText(l, 304, boxTop + boxH / 2 + 4 + (i - (lines.length - 1) / 2) * size));
+    ctx.restore();
 
+    const shared = offers.every(o => o.until === offers[0].until) && offers[0].until;
     ctx.fillStyle = light;
     ctx.textAlign = "left";
-    line(ctx, `Image by ${X_HANDLE}`, 56, 464, 30, 300, 700);
+    line(ctx, `by ${X_HANDLE}`, 56, 418, 30, 260, 700);
     ctx.textAlign = "right";
-    line(ctx, today.split("-").join(".") + ".", 540, 464, 30, 200, 700);
-
-    // zsúfolt képen a közös lejárati dátum egyszer, fent szerepel
-    const shared = cards.some(isSmall) && offers.every(o => o.until === offers[0].until) && offers[0].until;
+    line(ctx, today.split("-").join(".") + ".", 540, 418, 30, 200, 700);
     if (shared) {
-      ctx.fillStyle = light;
-      ctx.textAlign = "right";
-      line(ctx, `Elérhető ${shared.toLowerCase()}`, 540, 506, 30, 480, 700);
+      ctx.textAlign = "center";
+      line(ctx, `Elérhető ${shared.toLowerCase()}`, 298, 458, 28, 480, 700);
     }
 
     if (heroImg) {
-      ctx.save();
-      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.fillStyle = "rgba(0,0,0,0.35)";
       ctx.beginPath();
-      ctx.ellipse(318, heroEnd - 12, 210, 26, 0, 0, Math.PI * 2);
+      ctx.ellipse(310, heroEnd - 14, 200, 24, 0, 0, Math.PI * 2);
       ctx.fill();
-      const k = Math.min(540 / heroImg.width, (heroEnd - (shared ? 530 : 495)) / heroImg.height);
+      const k = Math.min(540 / heroImg.width, (heroEnd - (shared ? 484 : 448)) / heroImg.height);
       ctx.drawImage(heroImg, 298 - (heroImg.width * k) / 2, heroEnd - heroImg.height * k, heroImg.width * k, heroImg.height * k);
-      ctx.restore();
     }
 
     for (let i = 0; i < offers.length; i++) {
       const s = cards[i];
-      await card(ctx, offers[i], s.x, s.y, s.w, s.h, rgb, !shared);
+      await card(ctx, offers[i], s.x, s.y, s.w, s.h, rgb, s.kind, !shared);
     }
 
     const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
