@@ -58,7 +58,9 @@ async function loadArt(item, size) {
 
 // ---- "Négyzetes" kártyastílus: a név a képre kerül, ár nélkül ------------
 const isSquare = () => $("cardStyle").value === "square";
-const cardRatio = () => (isSquare() ? 1 : RATIO);
+// négyzetes kép, alatta külön sáv a névnek: semmi nem takarja a figurát
+const SQUARE_RATIO = 1.3;
+const cardRatio = () => (isSquare() ? SQUARE_RATIO : RATIO);
 
 // A sorozatok (Icon, Gaming Legends stb.) mintás háttere, egyszer töltjük le
 const seriesCache = new Map();
@@ -69,55 +71,65 @@ function seriesArt(url) {
 
 function drawSquare(ctx, img, parts, item, x, y, t) {
   const rgb = item.isBundle ? [160, 160, 160] : fallbackRgb(item);
+  const h = Math.round(t * SQUARE_RATIO);
+  // bundle-nél nincs név, a képek az egész kártyát megkapják
+  const bandH = item.isBundle ? 0 : h - t;
+  const artH = h - bandH;
 
   ctx.save();
-  roundedRectPath(ctx, x, y, t, t, t * 0.03);
+  roundedRectPath(ctx, x, y, t, h, t * 0.03);
   ctx.clip();
 
-  const grad = ctx.createRadialGradient(x + t / 2, y + t * 0.45, 0, x + t / 2, y + t * 0.45, t * 0.75);
+  const grad = ctx.createRadialGradient(x + t / 2, y + artH / 2, 0, x + t / 2, y + artH / 2, t * 0.8);
   grad.addColorStop(0, shade(rgb, 0.45));
   grad.addColorStop(1, shade(rgb, -0.15));
   ctx.globalAlpha = cardAlpha();
   ctx.fillStyle = grad;
-  ctx.fillRect(x, y, t, t);
-  if (item.bgCanvas) ctx.drawImage(item.bgCanvas, x, y, t, t);
+  ctx.fillRect(x, y, t, h);
+  if (item.bgCanvas) ctx.drawImage(item.bgCanvas, x - (h - t) / 2, y, h, h);
   ctx.globalAlpha = 1;
 
-  const art = parts && parts.length ? parts : img ? [img] : [];
-  const cols = Math.ceil(Math.sqrt(art.length));
-  const rows = Math.ceil(art.length / cols || 1);
-  const cw = t / cols;
-  const ch = (t * 0.98) / rows;
+  if (item.cover && img) {
+    ctx.drawImage(img, x, y, t, t * (img.height / img.width));
+  } else {
+    const art = parts && parts.length ? parts : img ? [img] : [];
+    const cols = Math.ceil(Math.sqrt(art.length));
+    const rows = Math.ceil(art.length / cols || 1);
+    const cw = (t * 0.96) / cols;
+    const ch = (artH - t * 0.04) / rows;
 
-  art.forEach((a, i) => {
-    const k = Math.min(cw / a.width, ch / a.height);
-    ctx.drawImage(
-      a,
-      x + (i % cols) * cw + (cw - a.width * k) / 2,
-      y + t * 0.02 + Math.floor(i / cols) * ch + (ch - a.height * k),
-      a.width * k,
-      a.height * k
-    );
-  });
+    art.forEach((a, i) => {
+      const k = Math.min(cw / a.width, ch / a.height);
+      ctx.drawImage(
+        a,
+        x + t * 0.02 + (i % cols) * cw + (cw - a.width * k) / 2,
+        y + t * 0.02 + Math.floor(i / cols) * ch + (ch - a.height * k) / 2,
+        a.width * k,
+        a.height * k
+      );
+    });
+  }
 
-  let bandH = 0;
   if (!item.isBundle) {
-    const name = fitName(ctx, item.name.toLocaleUpperCase("en-US"), t * 0.95, t * 0.22, t);
-    const lineH = name.font * 1.05;
-    const small = t * 0.05;
-    bandH = name.lines.length * lineH + (item.seen ? small * 1.2 : 0) + t * 0.035;
-    const top = y + t - bandH;
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(x, y + artH, t, bandH);
 
-    ctx.fillStyle = "rgba(0,0,0,0.42)";
-    ctx.fillRect(x, top, t, bandH);
+    const daysH = item.seen ? t * 0.085 : 0;
+    const boxH = bandH - daysH - t * 0.02;
+    const name = fitName(ctx, item.name.toLocaleUpperCase("en-US"), t * 0.93, boxH, t);
+    const lineH = name.font * 1.1;
+    const top = y + artH + t * 0.01 + (boxH - name.lines.length * lineH) / 2;
+
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
-    ctx.textBaseline = "top";
+    ctx.textBaseline = "middle";
     ctx.font = `900 ${name.font}px ${FONT_FAMILY}`;
-    name.lines.forEach((line, i) => ctx.fillText(line, x + t / 2, top + t * 0.02 + i * lineH));
+    name.lines.forEach((line, i) => ctx.fillText(line, x + t / 2, top + (i + 0.5) * lineH));
+
     if (item.seen) {
-      ctx.font = `700 ${small}px ${FONT_FAMILY}`;
-      ctx.fillText(item.seen, x + t / 2, y + t - small * 1.25);
+      ctx.font = `700 ${t * 0.06}px ${FONT_FAMILY}`;
+      ctx.fillStyle = "#d5d9e6";
+      ctx.fillText(item.seen, x + t / 2, y + h - t * 0.06);
     }
   }
 
@@ -125,12 +137,12 @@ function drawSquare(ctx, img, parts, item, x, y, t) {
   ctx.fillStyle = "rgba(255,255,255,0.38)";
   ctx.textAlign = "left";
   ctx.textBaseline = "bottom";
-  ctx.fillText(X_HANDLE, x + t * 0.03, y + t - bandH - t * 0.01);
+  ctx.fillText(X_HANDLE, x + t * 0.03, y + artH - t * 0.01);
   ctx.restore();
 
   // vékony, világosabb szegély
   ctx.save();
-  roundedRectPath(ctx, x + 1.5, y + 1.5, t - 3, t - 3, t * 0.028);
+  roundedRectPath(ctx, x + 1.5, y + 1.5, t - 3, h - 3, t * 0.028);
   ctx.lineWidth = 3;
   ctx.strokeStyle = shade(rgb, 0.4);
   ctx.stroke();

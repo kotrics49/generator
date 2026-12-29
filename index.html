@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="style.css?v=12">
   <link rel="stylesheet" href="extra.css?v=2">
   <link rel="stylesheet" href="datamine.css?v=1">
+  <link rel="stylesheet" href="bundles.css?v=1">
 </head>
 <body>
   <main class="app">
@@ -31,6 +32,7 @@
       <button id="fetchBtn" class="primary">↻ Item Shop</button>
       <button id="leakBtn" class="primary">★ Leakek</button>
       <button id="extraBtn" class="primary">✦ Extra</button>
+      <button id="bundleBtn" class="primary">🎁 Csomagok</button>
       <button id="dataBtn" class="primary">📊 Datamine</button>
       <div class="bg-row">
         <label>Kártyastílus
@@ -163,11 +165,28 @@
       <p class="muted small">Forrás: <a href="https://github.com/Fortnite-Datamining/Fortnite-Datamining">Fortnite-Datamining</a>. A shop-előzmény csak a követés kezdete óta teljes.</p>
     </section>
 
+    <section id="bundles" class="panel" hidden>
+      <div class="section-heading"><h2>🎁 Csomagok</h2></div>
+      <div class="x-controls">
+        <label>Kollekció <select id="bSection"></select></label>
+        <label>Cím <input type="text" id="bTitle"></label>
+        <label>Nagy figura <select id="bHero"></select></label>
+        <label>Szín <input type="color" id="bColor" value="#1f7fd0"></label>
+        <label>Creator kód <input type="text" id="bCode" placeholder="ha van sajátod"></label>
+        <button id="bReload" type="button">↻ Frissítés</button>
+      </div>
+      <div class="x-controls"><button id="bGenerate" type="button" disabled>▧ Poszter készítése</button></div>
+      <p id="bMessage" class="message"></p>
+      <button id="bSave" type="button" class="download" hidden>Képek mentése</button>
+      <div id="bPreview" class="preview-wrap"></div>
+    </section>
+
     <footer>Nem hivatalos közösségi eszköz. Nem áll kapcsolatban az Epic Games-szel.</footer>
   </main>
   <script src="app.js?v=14"></script>
-  <script src="bg.js?v=3"></script>
+  <script src="bg.js?v=4"></script>
   <script src="extra.js?v=7"></script>
   <script src="datamine.js?v=3"></script>
+  <script src="bundles.js?v=1"></script>
 </body>
 </html>
