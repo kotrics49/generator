@@ -127,9 +127,29 @@
     return img && trim ? trimTransparent(img) : img;
   }
 
-  async function card(ctx, o, x, y, w, h, rgb) {
-    const textH = Math.round(Math.min(h * 0.36, w * 0.42));
+  async function card(ctx, o, x, y, w, h, rgb, showDate) {
+    const big = w > 600;
+    const priceSize = big ? 54 : Math.round(w * 0.1);
+    const nameSize = big ? 50 : Math.round(w * 0.085);
+
+    // név: ha kis kicsinyítéssel elfér egy sorban, egy sor marad
+    let size = nameSize, lines = [o.name];
+    ctx.font = `900 ${size}px ${FONT_FAMILY}`;
+    while (ctx.measureText(o.name).width > w - 44 && size > nameSize * 0.78) {
+      ctx.font = `900 ${--size}px ${FONT_FAMILY}`;
+    }
+    if (ctx.measureText(o.name).width > w - 44) {
+      size = nameSize;
+      for (;;) {
+        ctx.font = `900 ${size}px ${FONT_FAMILY}`;
+        lines = wrapText(ctx, o.name, w - 44);
+        if ((lines.length <= 2 && lines.every(l => ctx.measureText(l).width <= w - 44)) || size <= 14) break;
+        size--;
+      }
+    }
+    const textH = Math.round(lines.length * size * 1.1 + priceSize + 36);
     const artH = h - textH;
+
     let cover = o.cover;
     let img = await art(o.image, Math.round(Math.max(w, h)), !cover);
     if (!img) {
@@ -143,15 +163,15 @@
 
     const grad = ctx.createLinearGradient(x, y, x, y + h);
     grad.addColorStop(0, shade(rgb, -0.25));
-    grad.addColorStop(0.5, shade(rgb, 0.05));
-    grad.addColorStop(1, shade(rgb, -0.7));
+    grad.addColorStop(0.45, shade(rgb, 0.12));
+    grad.addColorStop(1, shade(rgb, -0.72));
     ctx.globalAlpha = cardAlpha();
     ctx.fillStyle = grad;
     ctx.fillRect(x, y, w, h);
     ctx.globalAlpha = 1;
 
     // fénysugarak a bal felső sarokból
-    ctx.fillStyle = "rgba(255,255,255,0.07)";
+    ctx.fillStyle = "rgba(255,255,255,0.06)";
     for (const a of [0.25, 0.55, 0.85, 1.15]) {
       ctx.beginPath();
       ctx.moveTo(x, y);
@@ -160,49 +180,55 @@
       ctx.fill();
     }
 
-    // a kép a felső részbe kerül, a szöveg nem takarja
-    const top = cover ? 12 : 58;
+    // fény a figura mögött
+    const glow = ctx.createRadialGradient(x + w / 2, y + artH * 0.55, 0, x + w / 2, y + artH * 0.55, artH * 0.75);
+    glow.addColorStop(0, "rgba(255,255,255,0.2)");
+    glow.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(x, y, w, h);
+
+    const tagSize = big ? 28 : 19;
+    const tagH = Math.round(tagSize * 1.85);
+    ctx.font = `700 ${tagSize}px ${FONT_FAMILY}`;
+    const tagW = ctx.measureText(o.tag).width + tagH;
+
+    // a kép a szöveg fölötti teljes helyet kitölti; a címke alá csak akkor csúszik le, ha takarná
     if (img) {
-      const k = Math.min((w - 16) / img.width, (artH - top) / img.height);
-      ctx.drawImage(img, x + (w - img.width * k) / 2, y + artH - img.height * k, img.width * k, img.height * k);
+      if (cover) fadeBottom(img);
+      const place = top => {
+        const k = Math.min((w - 16) / img.width, (artH - top) / img.height);
+        return { w: img.width * k, h: img.height * k };
+      };
+      let p = place(12);
+      if (!cover && (w - p.w) / 2 < tagW + 24) p = place(tagH + 24);
+      ctx.drawImage(img, x + (w - p.w) / 2, y + artH - p.h, p.w, p.h);
       img.width = img.height = 0;
     }
 
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    ctx.font = `700 ${Math.max(18, w * 0.045)}px ${FONT_FAMILY}`;
-    const tagW = ctx.measureText(o.tag).width + 28;
-    box(ctx, x + 18, y + 18, tagW, 36, 18, "rgba(0,0,0,0.55)");
+    box(ctx, x + 16, y + 16, tagW, tagH, tagH / 2, "rgba(0,0,0,0.6)");
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(o.tag, x + 32, y + 37);
+    ctx.font = `700 ${tagSize}px ${FONT_FAMILY}`;
+    ctx.fillText(o.tag, x + 16 + tagH / 2, y + 17 + tagH / 2);
 
-    const big = w > 600;
-    const priceSize = big ? 54 : Math.round(w * 0.1);
-    const nameSize = big ? 50 : Math.round(w * 0.085);
-    const nameBox = textH - priceSize - 58;
-    let size = nameSize, lines;
-    for (;;) {
-      ctx.font = `900 ${size}px ${FONT_FAMILY}`;
-      lines = wrapText(ctx, o.name, w - 44);
-      const fits = lines.length * size * 1.1 <= nameBox && lines.every(l => ctx.measureText(l).width <= w - 44);
-      if (fits || size <= 14) break;
-      size--;
-    }
-    ctx.fillStyle = "#ffffff";
-    const priceY = y + h - priceSize / 2 - 40;
+    const priceY = y + h - priceSize / 2 - 18;
+    ctx.font = `900 ${size}px ${FONT_FAMILY}`;
     lines.forEach((l, i) =>
       ctx.fillText(l, x + 22, priceY - priceSize / 2 - 8 - (lines.length - i - 0.5) * size * 1.1)
     );
 
     const icon = vbuckIcon ? priceSize : 0;
     if (vbuckIcon) ctx.drawImage(vbuckIcon, x + 22, priceY - icon / 2, icon, icon);
-    ctx.fillStyle = "#ffffff";
     ctx.font = `900 ${priceSize}px ${FONT_FAMILY}`;
-    ctx.fillText(Number(o.price).toLocaleString("de-DE"), x + 22 + icon + (icon ? 10 : 0), priceY);
+    const price = Number(o.price).toLocaleString("de-DE");
+    const priceX = x + 22 + icon + (icon ? 10 : 0);
+    ctx.fillText(price, priceX, priceY);
 
-    if (o.until) {
+    if (showDate && o.until) {
+      const room = x + w - 30 - priceX - ctx.measureText(price).width;
       ctx.textAlign = "right";
-      line(ctx, o.until, x + w - 22, y + h - 22, big ? 30 : 20, w * 0.6, 700);
+      line(ctx, o.until, x + w - 18, priceY + 4, big ? 30 : 19, room, 700);
     }
     ctx.restore();
 
@@ -219,6 +245,19 @@
       ctx.font = `900 30px ${FONT_FAMILY}`;
       ctx.fillText("ÚJ", x + w - 55, y + 15);
     }
+  }
+
+  // A közeli portré alja lágyan olvad a háttérbe
+  function fadeBottom(canvas) {
+    const c = canvas.getContext("2d");
+    const from = canvas.height * 0.82;
+    const g = c.createLinearGradient(0, from, 0, canvas.height);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(1, "rgba(0,0,0,1)");
+    c.globalCompositeOperation = "destination-out";
+    c.fillStyle = g;
+    c.fillRect(0, from, canvas.width, canvas.height - from);
+    c.globalCompositeOperation = "source-over";
   }
 
   // Az elhelyezés: 1 nagy, 2 közepes a jobb oldalon, alatta négyes sorok
@@ -293,14 +332,22 @@
     ctx.textAlign = "right";
     line(ctx, today.split("-").join(".") + ".", 540, 466, 32, 200, 700);
 
+    const shared = offers.every(o => o.until === offers[0].until) && offers[0].until;
+    if (shared) {
+      box(ctx, 128, 496, 340, 54, 27, "rgba(0,0,0,0.55)");
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      line(ctx, `Elérhető ${shared.toLowerCase()}`, 298, 524, 30, 310, 700);
+    }
+
     if (heroImg) {
-      const k = Math.min(520 / heroImg.width, 700 / heroImg.height);
-      ctx.drawImage(heroImg, 298 - (heroImg.width * k) / 2, 1210 - heroImg.height * k, heroImg.width * k, heroImg.height * k);
+      const k = Math.min(540 / heroImg.width, (shared ? 650 : 700) / heroImg.height);
+      ctx.drawImage(heroImg, 298 - (heroImg.width * k) / 2, 1214 - heroImg.height * k, heroImg.width * k, heroImg.height * k);
     }
 
     for (let i = 0; i < offers.length; i++) {
       const s = places[i];
-      await card(ctx, offers[i], s.x, s.y, s.w, s.h, rgb);
+      await card(ctx, offers[i], s.x, s.y, s.w, s.h, rgb, !shared);
     }
 
     const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
