@@ -157,6 +157,7 @@ function normalize(data) {
   if (!entries.length) {
     throw new Error("Nem találhatók Item Shop ajánlatok.");
   }
+  if (typeof registerShop === "function") registerShop(entries);
 
   const itemGroups = [
     "brItems" // autó, matrica, hangszer, LEGO nem kell
@@ -219,6 +220,7 @@ function normalize(data) {
       portrait: (item.type?.value || "").toLowerCase() === "outfit"
         ? item.images?.icon || item.images?.smallIcon || "" : "",
       offerImage: visuals.offerImage,
+      section: entry?.layout?.name?.trim() || "",
       bgImage: visuals.bgImage,
       bgColors: visuals.bgColors,
       color: getColor(item),
@@ -287,6 +289,7 @@ function normalize(data) {
       price: entry.finalPrice,
       image,
       offerImage: "",
+      section: entry.layout?.name?.trim() || "",
       bgImage: visuals.bgImage,
       bgColors: visuals.bgColors,
       color: firstItem ? getColor(firstItem) : "#a34be8",
@@ -714,6 +717,7 @@ function drawTile(ctx, img, parts, item, x, y, t, h) {
   ctx.fillStyle = grad;
   ctx.globalAlpha = cardAlpha();
   ctx.fillRect(x, y, t, h);
+  if (item.backdrop) coverArt(ctx, item.backdrop, x, y, t, h);
   ctx.globalAlpha = 1;
 
   // A kép csak a felső részbe kerül, semmi nem takarja
@@ -786,6 +790,7 @@ async function drawPage(items) {
   canvas.height = rows * rowStep + GAP;
   ctx.fillStyle = "#000000";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  paintShopPage(ctx, canvas.width, canvas.height);
   paintBackground(ctx, canvas.width, canvas.height);
 
   try {

@@ -42,7 +42,10 @@ function skinView(item) {
 async function loadArt(item, size) {
   const urls = item.parts ? item.parts.map(p => p.image) : [item.image];
   const loaded = [];
-  item.bgCanvas = isSquare() && item.seriesImage ? await seriesArt(item.seriesImage) : null;
+  item.backdrop = shopStyle()
+    ? await shopBackdrop(item.section, item.bgColors?.at(-1) || fallbackRgb(item))
+    : null;
+  item.bgCanvas = !item.backdrop && isSquare() && item.seriesImage ? await seriesArt(item.seriesImage) : null;
   for (const url of urls) {
     const small = await loadSmall(url, size);
     // a közeli képet nem vágjuk körbe, hogy ne csússzon el a fej
@@ -87,6 +90,7 @@ function drawSquare(ctx, img, parts, item, x, y, t) {
   ctx.fillStyle = grad;
   ctx.fillRect(x, y, t, h);
   if (item.bgCanvas) ctx.drawImage(item.bgCanvas, x - (h - t) / 2, y, h, h);
+  if (item.backdrop) coverArt(ctx, item.backdrop, x, y, t, h);
   ctx.globalAlpha = 1;
 
   if (item.cover && img) {
@@ -147,4 +151,61 @@ function drawSquare(ctx, img, parts, item, x, y, t) {
   ctx.strokeStyle = shade(rgb, 0.4);
   ctx.stroke();
   ctx.restore();
+}
+
+// ---- Hivatalos shop-hátterek minden fülön --------------------------------
+const sectionBg = new Map(); // kollekció neve → hivatalos háttér címe
+let commonBgUrl = ""; // a leggyakoribb háttér: ahol nincs saját, ezt színezzük át
+let pageBg = null;
+const backdropCache = new Map();
+const shopStyle = () => $("shopBgOn").checked;
+
+// A shop adataiból összegyűjti a háttereket (nem minden ajánlaton szerepelnek)
+function registerShop(entries) {
+  const count = new Map();
+  for (const entry of entries) {
+    const url = entry.layout?.textureMetadata?.find(t => t.key === "background")?.value;
+    if (!url) continue;
+    if (entry.layout.name) sectionBg.set(entry.layout.name.trim(), url);
+    count.set(url, (count.get(url) || 0) + 1);
+  }
+  const common = [...count].sort((a, b) => b[1] - a[1])[0];
+  if (common) commonBgUrl = common[0];
+  if (commonBgUrl && !pageBg) loadSmall(commonBgUrl, 1600).then(img => (pageBg = img));
+}
+
+// Kollekció saját háttere, vagy a közös háttér a megadott színre festve
+function shopBackdrop(section, rgb, size = 384) {
+  const own = sectionBg.get(section);
+  const url = own || commonBgUrl;
+  if (!url) return Promise.resolve(null);
+  const key = `${url}|${own ? "" : rgb.join(",")}|${size}`;
+  if (!backdropCache.has(key)) {
+    backdropCache.set(key, loadSmall(url, size).then(img => {
+      if (img && !own) {
+        const c = img.getContext("2d");
+        c.globalCompositeOperation = "color";
+        c.fillStyle = `rgb(${rgb.join(",")})`;
+        c.fillRect(0, 0, img.width, img.height);
+        c.globalCompositeOperation = "source-over";
+      }
+      if (!img) backdropCache.delete(key); // hálózati hiba után újra próbálható
+      return img;
+    }));
+  }
+  return backdropCache.get(key);
+}
+
+// A háttér kitölti a kártyát, a felesleg levágódik (a hívó vágja körbe)
+function coverArt(ctx, img, x, y, w, h) {
+  const k = Math.max(w / img.width, h / img.height);
+  ctx.drawImage(img, x + (w - img.width * k) / 2, y + (h - img.height * k) / 2, img.width * k, img.height * k);
+}
+
+// A kép alapja a kártyák között és a cím mögött (saját háttér ezt felülírja)
+function paintShopPage(ctx, width, height) {
+  if (!shopStyle() || userBg || !pageBg) return;
+  coverArt(ctx, pageBg, 0, 0, width, height);
+  ctx.fillStyle = "rgba(4,4,12,0.55)";
+  ctx.fillRect(0, 0, width, height);
 }

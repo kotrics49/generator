@@ -60,6 +60,7 @@
       if (!res.ok) throw new Error(`API-hiba: ${res.status}`);
       const json = await res.json();
       today = String(json.data.date || new Date().toISOString()).slice(0, 10);
+      registerShop(json.data.entries);
 
       sections = new Map();
       textures = new Map();
@@ -557,15 +558,15 @@
       const rgb = rgbOf($("bColor").value);
       const hero = await art($("bHero").value, 900, true);
       const original = $("bOrig").checked ? textures.get($("bSection").value) || {} : {};
-      shopBg = original.background ? await loadSmall(original.background, 1350) : null;
+      shopBg = $("bOrig").checked ? await shopBackdrop($("bSection").value, rgb, 1350) : null;
       // átírt címnél a saját szöveg jelenik meg a logó helyett
       const logo = $("bTitle").value.trim() === $("bSection").value
         ? await art(original.titleImage, 700, true)
         : null;
       const note = !$("bOrig").checked ? ""
-        : shopBg ? " Eredeti háttér ✓"
-        : original.background ? " Az eredeti háttér nem tölthető be ✗"
-        : " Ehhez a kollekcióhoz nincs eredeti háttér.";
+        : !shopBg ? " A shop-háttér nem tölthető be ✗"
+        : original.background ? " Eredeti háttér ✓"
+        : " Shop-háttér a kollekció színében ✓";
       const per = Number($("bPer").value) || 27;
       const pages = Math.ceil(offers.length / per);
       const size = Math.ceil(offers.length / pages);

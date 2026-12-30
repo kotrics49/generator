@@ -176,6 +176,7 @@
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, width, height);
+    paintShopPage(ctx, width, height);
     paintBackground(ctx, width, height);
 
     try {
