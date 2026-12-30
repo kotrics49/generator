@@ -6,6 +6,8 @@
   const NAME = `"Poppins", ${FONT_FAMILY}`;
   let sections = new Map();
   let today = "";
+  let textures = new Map(); // kollekció → hivatalos shop-grafikák
+  let shopBg = null;
 
   const say = (text, bad = false) => {
     $("bMessage").textContent = text;
@@ -60,10 +62,14 @@
       today = String(json.data.date || new Date().toISOString()).slice(0, 10);
 
       sections = new Map();
+      textures = new Map();
       for (const entry of json.data.entries) {
         const offer = entry.layout?.name && toOffer(entry);
         if (!offer) continue;
         const key = entry.layout.name.trim();
+        // nem minden ajánlaton szerepelnek a grafikák, ezért összegyűjtjük őket
+        if (!textures.has(key)) textures.set(key, {});
+        for (const t of entry.layout.textureMetadata || []) textures.get(key)[t.key] ||= t.value;
         if (!sections.has(key)) sections.set(key, []);
         sections.get(key).push(offer);
       }
@@ -103,6 +109,8 @@
       seen.add(o.hero.name);
       hero.add(new Option(o.hero.name, o.hero.image));
     }
+    const official = textures.get($("bSection").value)?.foreground;
+    if (official) hero.add(new Option("Eredeti shop-grafika", official));
     hero.add(new Option("Nincs figura", ""));
     const color = offers.find(o => o.colors?.color1)?.colors;
     const hex = color?.color3 || color?.color1;
@@ -251,12 +259,17 @@
 
     // fény a tárgy mögött és halvány sugarak
     const cx = x + w / 2, cy = y + artH * 0.55;
+    if (shopBg) {
+      ctx.globalAlpha = cardAlpha();
+      drawCover(ctx, shopBg, x, y, w, h);
+      ctx.globalAlpha = 1;
+    }
     const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, artH) * 0.62);
-    glow.addColorStop(0, `rgba(${rgb.map(v => Math.round(v + (255 - v) * 0.55)).join(",")},0.5)`);
+    glow.addColorStop(0, `rgba(${rgb.map(v => Math.round(v + (255 - v) * 0.55)).join(",")},${shopBg ? 0.28 : 0.5})`);
     glow.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = glow;
     ctx.fillRect(x, y, w, h);
-    const reach = w + h;
+    const reach = shopBg ? 0 : w + h; // eredeti háttéren nincs külön sugár
     const ray = ctx.createRadialGradient(cx, cy, 0, cx, cy, reach * 0.55);
     ray.addColorStop(0, "rgba(255,255,255,0.09)");
     ray.addColorStop(1, "rgba(255,255,255,0)");
@@ -379,8 +392,15 @@
     return { cards, heroEnd: top - GAP - 4 };
   }
 
+  // a kép kitölti a területet, a felesleg levágódik
+  function drawCover(ctx, img, x, y, w, h) {
+    const k = Math.max(w / img.width, h / img.height);
+    const sw = w / k, sh = h / k;
+    ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h);
+  }
+
   // ---- poszter ----
-  async function poster(offers, rgb, heroImg) {
+  async function poster(offers, rgb, heroImg, logo) {
     const { cards, heroEnd } = layout(offers.length);
     const canvas = document.createElement("canvas");
     canvas.width = OUT_W;
@@ -412,6 +432,11 @@
       ctx.fillStyle = dot;
       ctx.fillRect(px - r, py - r, r * 2, r * 2);
     }
+    if (shopBg) {
+      drawCover(ctx, shopBg, 0, 0, W, H);
+      ctx.fillStyle = "rgba(4,4,12,0.5)"; // sötétítés, hogy a kártyák kiemelkedjenek
+      ctx.fillRect(0, 0, W, H);
+    }
     paintBackground(ctx, W, H);
 
     ctx.textBaseline = "middle";
@@ -441,39 +466,44 @@
       line(ctx, `KÓD: ${code} 💘  #EpicPartner`, 1091, 85, 40, 730, 800);
     }
 
-    // döntött címdoboz fémes kerettel
-    const boxTop = 162, boxH = 218;
-    ctx.beginPath();
-    ctx.moveTo(78, boxTop);
-    ctx.lineTo(562, boxTop);
-    ctx.lineTo(530, boxTop + boxH);
-    ctx.lineTo(46, boxTop + boxH);
-    ctx.closePath();
-    const titleFill = ctx.createLinearGradient(46, boxTop, 562, boxTop + boxH);
-    titleFill.addColorStop(0, tone(rgb, 0.12));
-    titleFill.addColorStop(1, tone(rgb, -0.45));
-    ctx.fillStyle = titleFill;
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = metal(ctx, rgb, 46, boxTop, 516, boxH);
-    ctx.stroke();
+    if (logo) {
+      const k = Math.min(516 / logo.width, 236 / logo.height);
+      ctx.drawImage(logo, 304 - (logo.width * k) / 2, 270 - (logo.height * k) / 2, logo.width * k, logo.height * k);
+    } else {
+      // döntött címdoboz fémes kerettel
+      const boxTop = 162, boxH = 218;
+      ctx.beginPath();
+      ctx.moveTo(78, boxTop);
+      ctx.lineTo(562, boxTop);
+      ctx.lineTo(530, boxTop + boxH);
+      ctx.lineTo(46, boxTop + boxH);
+      ctx.closePath();
+      const titleFill = ctx.createLinearGradient(46, boxTop, 562, boxTop + boxH);
+      titleFill.addColorStop(0, tone(rgb, 0.12));
+      titleFill.addColorStop(1, tone(rgb, -0.45));
+      ctx.fillStyle = titleFill;
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = metal(ctx, rgb, 46, boxTop, 516, boxH);
+      ctx.stroke();
 
-    const title = ($("bTitle").value.trim() || $("bSection").value).toLocaleUpperCase("en-US");
-    let size = 118, lines;
-    for (;;) {
-      ctx.font = `italic 800 ${size}px ${COND}`;
-      lines = wrapText(ctx, title, 440);
-      if ((lines.length <= 2 && lines.length * size <= 200 && lines.every(l => ctx.measureText(l).width <= 440)) || size <= 24) break;
-      size -= 2;
+      const title = ($("bTitle").value.trim() || $("bSection").value).toLocaleUpperCase("en-US");
+      let size = 118, lines;
+      for (;;) {
+        ctx.font = `italic 800 ${size}px ${COND}`;
+        lines = wrapText(ctx, title, 440);
+        if ((lines.length <= 2 && lines.length * size <= 200 && lines.every(l => ctx.measureText(l).width <= 440)) || size <= 24) break;
+        size -= 2;
+      }
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,0.55)";
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 4;
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      lines.forEach((l, i) => ctx.fillText(l, 304, boxTop + boxH / 2 + 4 + (i - (lines.length - 1) / 2) * size));
+      ctx.restore();
     }
-    ctx.save();
-    ctx.shadowColor = "rgba(0,0,0,0.55)";
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetY = 4;
-    ctx.fillStyle = "#ffffff";
-    ctx.textAlign = "center";
-    lines.forEach((l, i) => ctx.fillText(l, 304, boxTop + boxH / 2 + 4 + (i - (lines.length - 1) / 2) * size));
-    ctx.restore();
 
     const shared = offers.every(o => o.until === offers[0].until) && offers[0].until;
     ctx.fillStyle = light;
@@ -526,6 +556,16 @@
       vbuckIcon = vbuckIcon || await loadImage(VBUCK_URL);
       const rgb = rgbOf($("bColor").value);
       const hero = await art($("bHero").value, 900, true);
+      const original = $("bOrig").checked ? textures.get($("bSection").value) || {} : {};
+      shopBg = original.background ? await loadSmall(original.background, 1350) : null;
+      // átírt címnél a saját szöveg jelenik meg a logó helyett
+      const logo = $("bTitle").value.trim() === $("bSection").value
+        ? await art(original.titleImage, 700, true)
+        : null;
+      const note = !$("bOrig").checked ? ""
+        : shopBg ? " Eredeti háttér ✓"
+        : original.background ? " Az eredeti háttér nem tölthető be ✗"
+        : " Ehhez a kollekcióhoz nincs eredeti háttér.";
       const per = Number($("bPer").value) || 27;
       const pages = Math.ceil(offers.length / per);
       const size = Math.ceil(offers.length / pages);
@@ -533,7 +573,7 @@
 
       for (let i = 0; i < pages; i++) {
         say(`Kép készítése: ${i + 1}/${pages}…`);
-        const blob = await poster(offers.slice(i * size, (i + 1) * size), rgb, hero);
+        const blob = await poster(offers.slice(i * size, (i + 1) * size), rgb, hero, logo);
         files.push(new File([blob], `csomagok-${today}-${i + 1}.png`, { type: "image/png" }));
         const img = document.createElement("img");
         img.src = URL.createObjectURL(blob);
@@ -560,7 +600,7 @@
           setTimeout(() => URL.revokeObjectURL(a.href), 3000);
         }
       };
-      say(`Elkészült! ${offers.length} ajánlat, ${files.length} kép (1080×1350).`);
+      say(`Elkészült! ${offers.length} ajánlat, ${files.length} kép (1080×1350).${note}`);
     } catch (err) {
       say(err.message, true);
     } finally {
