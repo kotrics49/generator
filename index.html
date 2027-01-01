@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="datamine.css?v=1">
   <link rel="stylesheet" href="bundles.css?v=1">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,800;1,800&family=Poppins:wght@700;800&display=swap">
+  <link rel="stylesheet" href="videos.css?v=1">
 </head>
 <body>
   <main class="app">
@@ -34,6 +35,7 @@
       <button id="leakBtn" class="primary">★ Leakek</button>
       <button id="extraBtn" class="primary">✦ Extra</button>
       <button id="bundleBtn" class="primary">🎁 Csomagok</button>
+      <button id="videoBtn" class="primary">🎬 Videók</button>
       <button id="dataBtn" class="primary">📊 Datamine</button>
       <div class="bg-row">
         <label>Kártyastílus
@@ -192,6 +194,19 @@
       <div id="bPreview" class="preview-wrap"></div>
     </section>
 
+    <section id="videos" class="panel" hidden>
+      <div class="section-heading"><h2>🎬 Videók</h2></div>
+      <input type="search" id="vSearch" placeholder="Keresés">
+      <p id="vMessage" class="message"></p>
+      <div id="vItems"></div>
+      <div id="vPreview">
+        <h3 id="vName"></h3>
+        <video id="vPlayer" controls loop muted playsinline hidden></video>
+        <button id="vSave" type="button" class="download" hidden>Videó mentése</button>
+        <a id="vLink" target="_blank" rel="noopener" hidden>Videó megnyitása külön</a>
+      </div>
+    </section>
+
     <footer>Nem hivatalos közösségi eszköz. Nem áll kapcsolatban az Epic Games-szel.</footer>
   </main>
   <script src="app.js?v=16"></script>
@@ -199,5 +214,6 @@
   <script src="extra.js?v=8"></script>
   <script src="datamine.js?v=3"></script>
   <script src="bundles.js?v=11"></script>
+  <script src="videos.js?v=1"></script>
 </body>
 </html>

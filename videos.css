@@ -1,0 +1,10 @@
+body.vd-on .stats,body.vd-on .list-panel,body.vd-on .preview-panel,body.vd-on #generateBtn,body.vd-on .settings,body.vd-on #message,body.vd-on .bg-row{display:none}
+#videoBtn{grid-column:1/-1}
+#videos{margin-top:12px}#videos[hidden]{display:none}
+#vSearch{width:100%;box-sizing:border-box;background:#101522;color:#fff;border:1px solid var(--line);border-radius:9px;padding:10px;font-size:16px}
+#vItems{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-height:340px;overflow:auto;margin:10px 0}
+#vItems button{background:#101522;color:#fff;border:1px solid var(--line);border-radius:10px;padding:6px;font-size:12px;overflow-wrap:anywhere}
+#vItems img{width:100%;aspect-ratio:1;object-fit:contain;display:block}
+#vPlayer{width:100%;max-width:460px;display:block;margin:auto;border-radius:12px}#vPlayer[hidden]{display:none}
+#vSave{width:100%;margin:10px 0}#vSave[hidden],#vLink[hidden]{display:none}
+#vLink{color:#8fc0ff}
