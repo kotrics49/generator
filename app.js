@@ -217,6 +217,7 @@ function normalize(data) {
       price: own && own.firstId === item.id ? own.entry.finalPrice : null,
       thumb: item.images?.smallIcon || item.images?.small || item.images?.icon || "",
       seriesImage: item.series?.image || "",
+      cardUrls: typeof cardUrls === "function" ? cardUrls(item) : [],
       portrait: (item.type?.value || "").toLowerCase() === "outfit"
         ? item.images?.icon || item.images?.smallIcon || "" : "",
       offerImage: visuals.offerImage,
@@ -293,6 +294,7 @@ function normalize(data) {
       bgImage: visuals.bgImage,
       bgColors: visuals.bgColors,
       color: firstItem ? getColor(firstItem) : "#a34be8",
+      cardUrls: typeof cardUrls === "function" ? cardUrls(firstItem) : [],
       parts: compose ? parts : null,
       isBundle: true,
       isSkin: false
@@ -346,6 +348,7 @@ function normalizeNew(data) {
       image,
       thumb: item.images?.smallIcon || item.images?.small || "",
       seriesImage: item.series?.image || "",
+      cardUrls: typeof cardUrls === "function" ? cardUrls(item) : [],
       portrait: (item.type?.value || "").toLowerCase() === "outfit"
         ? item.images?.icon || item.images?.smallIcon || "" : "",
       offerImage: "",

@@ -44,7 +44,9 @@ async function loadArt(item, size) {
   const loaded = [];
   item.backdrop = shopStyle()
     ? await shopBackdrop(item.section, item.bgColors?.at(-1) || fallbackRgb(item))
-    : null;
+    : seriesStyle()
+      ? await seriesBackdrop(item.cardUrls || [], fallbackRgb(item))
+      : null;
   item.bgCanvas = !item.backdrop && isSquare() && item.seriesImage ? await seriesArt(item.seriesImage) : null;
   for (const url of urls) {
     const small = await loadSmall(url, size);
@@ -158,7 +160,117 @@ const sectionBg = new Map(); // kollekció neve → hivatalos háttér címe
 let commonBgUrl = ""; // a leggyakoribb háttér: ahol nincs saját, ezt színezzük át
 let pageBg = null;
 const backdropCache = new Map();
-const shopStyle = () => $("shopBgOn").checked;
+const shopStyle = () => $("cardBg").value === "shop";
+const seriesStyle = () => $("cardBg").value === "series";
+
+function fillFade(c, top, middle, bottom) {
+  const g = c.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, top);
+  g.addColorStop(0.5, middle);
+  g.addColorStop(1, bottom);
+  c.fillStyle = g;
+  c.fillRect(0, 0, 256, 256);
+}
+
+// piros háttér világos, ferde csíkokkal
+function paintMarvel(c) {
+  fillFade(c, "#8e1418", "#d23a34", "#5a0b10");
+  c.lineCap = "round";
+  for (const [x, y, len, wide] of [
+    [14, 10, 90, 4], [2, 66, 60, 2], [58, 4, 52, 2], [196, 8, 74, 3], [226, 52, 110, 5],
+    [168, 2, 40, 2], [8, 150, 70, 3], [214, 156, 66, 2], [38, 92, 34, 2]
+  ]) {
+    const g = c.createLinearGradient(x, y, x + len * 0.55, y + len);
+    g.addColorStop(0, "rgba(255,255,255,0)");
+    g.addColorStop(0.5, "rgba(255,225,220,0.75)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    c.strokeStyle = g;
+    c.lineWidth = wide;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x + len * 0.55, y + len);
+    c.stroke();
+  }
+}
+
+// kék-lila háttér áramkör-szerű vonalakkal
+function paintLegends(c) {
+  fillFade(c, "#1c1148", "#7a25d0", "#2a1466");
+  c.strokeStyle = "rgba(170,140,255,0.5)";
+  c.fillStyle = "rgba(200,175,255,0.7)";
+  c.lineWidth = 1.5;
+  for (let i = 0; i < 34; i++) {
+    let x = (i * 67) % 256;
+    let y = (i * 113) % 256;
+    c.beginPath();
+    c.moveTo(x, y);
+    y += 14 + ((i * 7) % 30);
+    c.lineTo(x, y);
+    const dir = i % 2 ? 1 : -1;
+    x += 10 * dir;
+    y += 10;
+    c.lineTo(x, y);
+    y += 8 + ((i * 11) % 24);
+    c.lineTo(x, y);
+    c.stroke();
+    c.fillRect(x - 2, y - 2, 4, 4);
+  }
+}
+
+// Sorozat-háttér (Marvel, Gaming Legends, Icon…), a többinél ritkaság-színátmenet
+const rarityCache = new Map();
+
+// A játék saját kártyaháttere (fn-api.cc); tartaléknak a sorozat képe
+function cardUrls(item) {
+  const base = "https://cdn.fn-api.cc/";
+  const series = item?.series;
+  if (series) {
+    const list = [];
+    if (series.backendValue) list.push(`${base}series/cards/${series.backendValue.toLowerCase()}.webp`);
+    if (series.image) list.push(series.image);
+    return list;
+  }
+  const rarity = item?.rarity?.value;
+  return rarity ? [`${base}rarity/cards/${rarity.toLowerCase()}.webp`] : [];
+}
+
+// megmutatja a lista alatt, betöltöttek-e az eredeti hátterek
+const cardStats = { ok: 0, fail: 0 };
+function showCardStats() {
+  $("cardBgInfo").textContent =
+    `Eredeti kártyaháttér: ${cardStats.ok} ✓` + (cardStats.fail ? `, ${cardStats.fail} nem töltött be ✗` : "");
+}
+
+function seriesBackdrop(urls, rgb) {
+  const key = `${urls.join("|")}|${rgb.join(",")}`;
+  if (!rarityCache.has(key)) {
+    rarityCache.set(key, (async () => {
+      for (const url of urls) {
+        const img = await loadSmall(url, 512);
+        if (url.includes("fn-api.cc")) {
+          cardStats[img ? "ok" : "fail"]++;
+          showCardStats();
+        }
+        if (img) return img;
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 256;
+      const c = canvas.getContext("2d");
+      const hex = "#" + rgb.map(v => v.toString(16).padStart(2, "0")).join("");
+      // a Marvel és a Gaming Legends hátteréhez nincs kép az adatban: saját rajz
+      if (hex === "#d52d43") return paintMarvel(c), canvas;
+      if (hex === "#d4a2e8") return paintLegends(c), canvas;
+      const g = c.createLinearGradient(0, 0, 0, 256);
+      g.addColorStop(0, shade(rgb, 0.25));
+      g.addColorStop(0.5, shade(rgb, 0));
+      g.addColorStop(1, shade(rgb, -0.6));
+      c.fillStyle = g;
+      c.fillRect(0, 0, 256, 256);
+      return canvas;
+    })());
+  }
+  return rarityCache.get(key);
+}
 
 // A shop adataiból összegyűjti a háttereket (nem minden ajánlaton szerepelnek)
 function registerShop(entries) {

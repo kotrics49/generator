@@ -42,7 +42,14 @@
             <option value="square">Négyzetes (ár nélkül)</option>
           </select>
         </label>
-        <label><input type="checkbox" id="shopBgOn" checked> Shop-os háttér a kártyákon</label>
+        <label>Kártyaháttér
+          <select id="cardBg">
+            <option value="shop">Shop-háttér</option>
+            <option value="series">Sorozat / ritkaság</option>
+            <option value="plain">Egyszerű színes</option>
+          </select>
+        </label>
+        <small id="cardBgInfo"></small>
         <label>Skinek a képen
           <select id="skinView">
             <option value="full">Teljes alak</option>
@@ -187,10 +194,10 @@
 
     <footer>Nem hivatalos közösségi eszköz. Nem áll kapcsolatban az Epic Games-szel.</footer>
   </main>
-  <script src="app.js?v=15"></script>
-  <script src="bg.js?v=5"></script>
+  <script src="app.js?v=16"></script>
+  <script src="bg.js?v=8"></script>
   <script src="extra.js?v=8"></script>
   <script src="datamine.js?v=3"></script>
-  <script src="bundles.js?v=9"></script>
+  <script src="bundles.js?v=11"></script>
 </body>
 </html>

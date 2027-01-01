@@ -37,6 +37,8 @@
 
     return {
       name: entry.bundle?.name || first.name,
+      cardUrls: cardUrls(first),
+      rarity: getColor(first),
       tag: isBundle ? `CSOMAG · ${items.length} TÁRGY` : TYPE[typeOf(first)] || "TÁRGY",
       image,
       fallback: itemImage(first),
@@ -260,17 +262,20 @@
 
     // fény a tárgy mögött és halvány sugarak
     const cx = x + w / 2, cy = y + artH * 0.55;
-    if (shopBg) {
+    const back = seriesStyle()
+      ? await seriesBackdrop(o.cardUrls, fallbackRgb({ color: o.rarity }))
+      : shopBg;
+    if (back) {
       ctx.globalAlpha = cardAlpha();
-      drawCover(ctx, shopBg, x, y, w, h);
+      drawCover(ctx, back, x, y, w, h);
       ctx.globalAlpha = 1;
     }
     const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, artH) * 0.62);
-    glow.addColorStop(0, `rgba(${rgb.map(v => Math.round(v + (255 - v) * 0.55)).join(",")},${shopBg ? 0.28 : 0.5})`);
+    glow.addColorStop(0, `rgba(${rgb.map(v => Math.round(v + (255 - v) * 0.55)).join(",")},${seriesStyle() ? 0 : back ? 0.28 : 0.5})`);
     glow.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = glow;
     ctx.fillRect(x, y, w, h);
-    const reach = shopBg ? 0 : w + h; // eredeti háttéren nincs külön sugár
+    const reach = back ? 0 : w + h; // eredeti háttéren nincs külön sugár
     const ray = ctx.createRadialGradient(cx, cy, 0, cx, cy, reach * 0.55);
     ray.addColorStop(0, "rgba(255,255,255,0.09)");
     ray.addColorStop(1, "rgba(255,255,255,0)");
