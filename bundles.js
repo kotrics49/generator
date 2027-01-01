@@ -49,7 +49,7 @@
       isBundle,
       count: items.length,
       priority: entry.sortPriority || 0,
-      hero: outfit ? { name: outfit.name, image: outfit.images?.featured || itemImage(outfit) } : null,
+      hero: outfit ? { name: outfit.name, image: outfit.images?.featured || itemImage(outfit), icon: outfit.images?.icon || "" } : null,
       colors: entry.colors
     };
   }
@@ -110,7 +110,9 @@
     for (const o of offers) {
       if (!o.hero || seen.has(o.hero.name)) continue;
       seen.add(o.hero.name);
-      hero.add(new Option(o.hero.name, o.hero.image));
+      const option = new Option(o.hero.name, o.hero.image);
+      option.dataset.icon = o.hero.icon;
+      hero.add(option);
     }
     const official = textures.get($("bSection").value)?.foreground;
     if (official) hero.add(new Option("Eredeti shop-grafika", official));
@@ -405,6 +407,18 @@
     ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h);
   }
 
+  function fadeBottom(canvas) {
+    const c = canvas.getContext("2d");
+    const from = canvas.height * 0.8;
+    const g = c.createLinearGradient(0, from, 0, canvas.height);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(1, "rgba(0,0,0,1)");
+    c.globalCompositeOperation = "destination-out";
+    c.fillStyle = g;
+    c.fillRect(0, from, canvas.width, canvas.height - from);
+    c.globalCompositeOperation = "source-over";
+  }
+
   // ---- poszter ----
   async function poster(offers, rgb, heroImg, logo) {
     const { cards, heroEnd } = layout(offers.length);
@@ -514,21 +528,15 @@
     const shared = offers.every(o => o.until === offers[0].until) && offers[0].until;
     ctx.fillStyle = light;
     ctx.textAlign = "left";
-    line(ctx, `by ${X_HANDLE}`, 56, 418, 30, 260, 700);
+    line(ctx, `by ${X_HANDLE}`, 56, 418, 30, 200, 700);
     ctx.textAlign = "right";
-    line(ctx, today.split("-").join(".") + ".", 540, 418, 30, 200, 700);
-    if (shared) {
-      ctx.textAlign = "center";
-      line(ctx, `Elérhető ${shared.toLowerCase()}`, 298, 458, 28, 480, 700);
-    }
+    line(ctx, shared ? `Elérhető ${shared.toLowerCase()}` : today.split("-").join(".") + ".", 540, 418, 30, 290, 700);
 
     if (heroImg) {
-      ctx.fillStyle = "rgba(0,0,0,0.35)";
-      ctx.beginPath();
-      ctx.ellipse(310, heroEnd - 14, 200, 24, 0, 0, Math.PI * 2);
-      ctx.fill();
-      const k = Math.min(540 / heroImg.width, (heroEnd - (shared ? 484 : 448)) / heroImg.height);
-      ctx.drawImage(heroImg, 298 - (heroImg.width * k) / 2, heroEnd - heroImg.height * k, heroImg.width * k, heroImg.height * k);
+      const room = heroEnd + 12 - 446;
+      const k = Math.min(560 / heroImg.width, room / heroImg.height);
+      const w = heroImg.width * k, h = heroImg.height * k;
+      ctx.drawImage(heroImg, 298 - w / 2, heroEnd + 12 - h, w, h);
     }
 
     for (let i = 0; i < offers.length; i++) {
@@ -561,7 +569,11 @@
       } catch (e) { /* marad a tartalék betű */ }
       vbuckIcon = vbuckIcon || await loadImage(VBUCK_URL);
       const rgb = rgbOf($("bColor").value);
-      const hero = await art($("bHero").value, 900, true);
+      const picked = $("bHero").selectedOptions[0];
+      const close = $("bHeroView").value === "close" && !!picked?.dataset.icon;
+      // a közeli képet nem vágjuk körbe; az alja lágyan eltűnik
+      let hero = await art(close ? picked.dataset.icon : $("bHero").value, 900, !close);
+      if (close && hero) fadeBottom(hero);
       const original = $("bOrig").checked ? textures.get($("bSection").value) || {} : {};
       shopBg = $("bOrig").checked ? await shopBackdrop($("bSection").value, rgb, 1350) : null;
       // átírt címnél a saját szöveg jelenik meg a logó helyett
